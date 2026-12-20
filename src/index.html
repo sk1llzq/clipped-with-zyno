@@ -1,0 +1,433 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: zyno:; media-src 'self' blob: zyno:; font-src 'self'; connect-src 'self'">
+  <title>Zyno — Game clipper</title>
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <div id="app">
+    <header class="titlebar" id="titlebar">
+      <div class="titlebar-title">
+        <span class="tb-dot"></span>
+        <span class="tb-name">Zyno</span>
+        <span class="tb-sep">/</span>
+        <span class="tb-page" id="tbPage">Clips</span>
+      </div>
+    </header>
+
+    <div class="shell">
+      <aside class="sidebar">
+        <div class="brand">
+          <svg class="brand-mark" viewBox="0 0 40 40" aria-hidden="true">
+            <rect width="40" height="40" rx="11" fill="#c8f24e"/>
+            <path d="M10.6 10.2h18.8v4.4L19.2 24.8h10.2v5H10.6v-4.4l10.2-10.2H10.6z" fill="#0d100a"/>
+          </svg>
+          <div class="brand-text">
+            <div class="brand-name">Zyno</div>
+            <div class="brand-sub">Game clipper</div>
+          </div>
+        </div>
+
+        <nav class="nav" aria-label="Main">
+          <button type="button" class="nav-item is-active" data-view="library">
+            <span class="icon" data-icon="film" data-icon-size="19"></span>
+            <span class="nav-label">Clips</span>
+            <span class="nav-badge" id="navClipCount">0</span>
+          </button>
+          <button type="button" class="nav-item" data-view="settings">
+            <span class="icon" data-icon="sliders" data-icon-size="19"></span>
+            <span class="nav-label">Settings</span>
+          </button>
+        </nav>
+
+        <div class="sidebar-spacer"></div>
+
+        <div class="side-status" id="sideStatus">
+          <div class="side-status-top">
+            <span class="status-dot" id="sideDot"></span>
+            <span class="side-state" id="sideState">Idle</span>
+            <span class="side-time" id="sideTime"></span>
+          </div>
+          <div class="side-text" id="sideText">Buffer is off</div>
+          <div class="side-hotkey">
+            <span>Save clip</span>
+            <kbd id="sideHotkey">F8</kbd>
+          </div>
+        </div>
+
+        <div class="side-foot">v1.0 · Light on purpose</div>
+      </aside>
+
+      <main class="main" id="main">
+        <!-- ============================= LIBRARY ============================= -->
+        <section class="view" id="view-library">
+          <div class="demo-banner" id="demoBanner" hidden>
+            <span class="demo-badge">BROWSER DEMO</span>
+            <span>This is a simulated preview of the interface. Run <code>npm start</code> to capture your screen, audio and real clips.</span>
+          </div>
+
+          <header class="page-head">
+            <div>
+              <h1>Clips</h1>
+              <p class="page-sub">Catch the moment. Keep the last few seconds.</p>
+            </div>
+            <div class="page-actions">
+              <button type="button" class="btn ghost" id="openFolderBtn">
+                <span class="icon" data-icon="folder" data-icon-size="17"></span>
+                <span>Open clips folder</span>
+              </button>
+            </div>
+          </header>
+
+          <div class="capture-grid">
+            <article class="stage-card">
+              <div class="stage" id="stage">
+                <img class="preview-img" id="previewImg" alt="Live preview of your screen" hidden>
+                <div class="stage-placeholder" id="stagePlaceholder">
+                  <div class="ph-icon" id="phIcon"><span class="icon" data-icon="monitor-off" data-icon-size="26"></span></div>
+                  <div class="ph-title" id="phTitle">Preview is off</div>
+                  <div class="ph-text" id="phText">Turn it on to see your screen before you clip.</div>
+                  <button type="button" class="btn ghost sm" id="phBtn">Enable preview</button>
+                </div>
+
+                <div class="stage-top">
+                  <div class="stage-tag" id="stageTag">
+                    <span class="stage-tag-dot"></span>
+                    <span id="stageTagText">PREVIEW OFF</span>
+                  </div>
+                  <div class="stage-top-right">
+                    <span class="stage-chip" id="simChip" hidden>SIMULATED</span>
+                    <select class="stage-select" id="previewSourceSelect" aria-label="Preview screen" hidden></select>
+                  </div>
+                </div>
+
+                <div class="stage-bottom">
+                  <span class="stage-meta" id="stageMeta">60 FPS · High quality</span>
+                </div>
+              </div>
+
+              <div class="stage-bar">
+                <div class="switch-row">
+                  <button type="button" class="switch" id="previewSwitch" role="switch" aria-checked="false" aria-label="Live preview"></button>
+                  <label class="switch-label" id="previewSwitchLabel" for="previewSwitch">Live preview</label>
+                </div>
+                <div class="stage-hint" id="stageHint">Low-cost screen check. Turn it off to save even more resources.</div>
+              </div>
+            </article>
+
+            <aside class="control-card">
+              <div class="control-status">
+                <div class="eyebrow">REPLAY BUFFER</div>
+                <div class="buffer-line">
+                  <span class="big-state" id="bufferState">Idle</span>
+                  <span class="timer" id="bufferTimer">00:00</span>
+                </div>
+                <div class="buffer-desc" id="bufferDesc">Start the buffer to keep the last 30 seconds ready.</div>
+              </div>
+
+              <button type="button" class="btn buffer-btn is-start" id="bufferBtn">
+                <span class="icon" id="bufferBtnIcon" data-icon="play" data-icon-size="16"></span>
+                <span id="bufferBtnLabel">Start buffer</span>
+              </button>
+
+              <button type="button" class="btn save-btn" id="saveBtn" disabled>
+                <span class="icon" data-icon="scissors" data-icon-size="18"></span>
+                <span class="save-label" id="saveBtnLabel">Save clip</span>
+                <kbd id="saveHotkey">F8</kbd>
+              </button>
+
+              <div class="divider"></div>
+
+              <div class="control-field">
+                <div class="field-label"><span>Clip length</span><span class="field-aside" id="clipLengthHint">last 30 seconds</span></div>
+                <div class="segmented" id="clipLengthSeg" role="group" aria-label="Clip length">
+                  <button type="button" data-seconds="15">15s</button>
+                  <button type="button" data-seconds="30">30s</button>
+                  <button type="button" data-seconds="60">60s</button>
+                  <button type="button" data-seconds="120">2m</button>
+                </div>
+              </div>
+
+              <div class="audio-list">
+                <button type="button" class="audio-chip" id="chipSystem" data-audio="system" title="Open audio settings">
+                  <span class="chip-icon"><span class="icon" id="chipSystemIcon" data-icon="speaker" data-icon-size="16"></span></span>
+                  <span class="chip-text">
+                    <span class="chip-name">System audio</span>
+                    <span class="chip-val" id="chipSystemVal">On · Automatic</span>
+                  </span>
+                  <span class="chip-dot"></span>
+                </button>
+                <button type="button" class="audio-chip" id="chipMic" data-audio="mic" title="Open audio settings">
+                  <span class="chip-icon"><span class="icon" id="chipMicIcon" data-icon="mic" data-icon-size="16"></span></span>
+                  <span class="chip-text">
+                    <span class="chip-name">Microphone</span>
+                    <span class="chip-val" id="chipMicVal">On · Automatic</span>
+                  </span>
+                  <span class="chip-dot"></span>
+                </button>
+              </div>
+
+              <div class="warning-box" id="captureWarning" hidden>
+                <span class="icon" id="captureWarningIcon" data-icon="alert" data-icon-size="16"></span>
+                <span id="captureWarningText"></span>
+              </div>
+            </aside>
+          </div>
+
+          <div class="section-head">
+            <h2>Recent clips</h2>
+            <div class="section-tools">
+              <span class="count-label" id="clipCountLabel">0 clips saved</span>
+              <button type="button" class="icon-btn" id="refreshClipsBtn" title="Rescan clips folder" aria-label="Rescan clips folder">
+                <span class="icon" data-icon="refresh" data-icon-size="16"></span>
+              </button>
+            </div>
+          </div>
+
+          <div class="clips-grid" id="clipsGrid"></div>
+        </section>
+
+        <!-- ============================= SETTINGS ============================= -->
+        <section class="view" id="view-settings" hidden>
+          <header class="page-head">
+            <div>
+              <h1>Settings</h1>
+              <p class="page-sub">Tune capture, audio and saving. Changes apply right away.</p>
+            </div>
+            <div class="page-actions">
+              <span class="saved-note" id="savedBadge"><span class="icon" data-icon="check" data-icon-size="14"></span><span>Saved automatically</span></span>
+            </div>
+          </header>
+
+          <div class="warning-box settings-banner" id="ffmpegBanner" hidden>
+            <span class="icon" data-icon="alert" data-icon-size="16"></span>
+            <span id="ffmpegBannerText"></span>
+          </div>
+
+          <div class="settings-grid">
+            <div class="settings-col">
+              <section class="set-card">
+                <div class="set-head">
+                  <h2 class="set-title">Capture</h2>
+                  <span class="set-tag">Replay buffer</span>
+                </div>
+
+                <div class="field">
+                  <div class="field-label"><span>Clip length</span><span class="field-aside">How far back a clip reaches</span></div>
+                  <div class="segmented" id="setClipLengthSeg" role="group" aria-label="Default clip length">
+                    <button type="button" data-seconds="15">15s</button>
+                    <button type="button" data-seconds="30">30s</button>
+                    <button type="button" data-seconds="60">60s</button>
+                    <button type="button" data-seconds="120">2m</button>
+                  </div>
+                </div>
+
+                <div class="field">
+                  <div class="field-label"><span>Frame rate</span><span class="field-aside">Higher is smoother</span></div>
+                  <div class="segmented" id="setFpsSeg" role="group" aria-label="Frame rate">
+                    <button type="button" data-fps="30">30 FPS</button>
+                    <button type="button" data-fps="60">60 FPS</button>
+                  </div>
+                </div>
+
+                <div class="field">
+                  <div class="field-label"><span>Quality</span><span class="field-aside">H.264 in MP4</span></div>
+                  <div class="quality-grid" id="qualityGrid" role="group" aria-label="Video quality">
+                    <button type="button" class="quality-option" data-quality="standard">
+                      <span class="quality-name">Standard</span>
+                      <span class="quality-hint">Smaller files</span>
+                    </button>
+                    <button type="button" class="quality-option" data-quality="high">
+                      <span class="quality-name">High</span>
+                      <span class="quality-hint">Best all-round</span>
+                    </button>
+                    <button type="button" class="quality-option" data-quality="ultra">
+                      <span class="quality-name">Ultra</span>
+                      <span class="quality-hint">Top detail, big files</span>
+                    </button>
+                  </div>
+                </div>
+
+                <div class="field-row-2">
+                  <div class="field">
+                    <label class="field-label" for="setResolution">Resolution</label>
+                    <select class="select" id="setResolution">
+                      <option value="source">Source (native)</option>
+                      <option value="1080p">1080p max</option>
+                      <option value="720p">720p max</option>
+                    </select>
+                  </div>
+                  <div class="field">
+                    <label class="field-label" for="setEncoder">Encoder</label>
+                    <select class="select" id="setEncoder">
+                      <option value="auto">Automatic</option>
+                    </select>
+                  </div>
+                </div>
+                <p class="field-note" id="encoderInfo">Automatic uses a hardware encoder when your PC has one, and falls back to CPU x264.</p>
+
+                <div class="divider"></div>
+
+                <div class="toggle-row">
+                  <div class="toggle-text">
+                    <span class="toggle-title">Capture cursor</span>
+                    <span class="toggle-desc">Show the mouse pointer in clips.</span>
+                  </div>
+                  <button type="button" class="switch" id="setCursor" role="switch" aria-checked="true" aria-label="Capture cursor"></button>
+                </div>
+              </section>
+
+              <section class="set-card">
+                <div class="set-head">
+                  <h2 class="set-title">Shortcut &amp; app</h2>
+                </div>
+
+                <div class="field">
+                  <div class="field-label"><span>Save clip shortcut</span><span class="field-aside">Works while in a game</span></div>
+                  <button type="button" class="hotkey-btn" id="hotkeyBtn">
+                    <kbd id="hotkeyDisplay">F8</kbd>
+                    <span id="hotkeyBtnLabel">Click, then press your keys</span>
+                  </button>
+                  <div class="hotkey-row">
+                    <span class="field-note" id="hotkeyHint">Uses global shortcut. Pick a key other apps do not use.</span>
+                    <button type="button" class="link-btn" id="hotkeyResetBtn">Reset to F8</button>
+                  </div>
+                </div>
+
+                <div class="divider"></div>
+
+                <div class="toggle-row">
+                  <div class="toggle-text">
+                    <span class="toggle-title">Keep running in the tray</span>
+                    <span class="toggle-desc">Closing the window hides Zyno. Press the shortcut or use the tray icon to clip and reopen.</span>
+                  </div>
+                  <button type="button" class="switch" id="setTray" role="switch" aria-checked="true" aria-label="Keep running in the tray"></button>
+                </div>
+              </section>
+            </div>
+
+            <div class="settings-col">
+              <section class="set-card">
+                <div class="set-head">
+                  <h2 class="set-title">Audio</h2>
+                  <button type="button" class="btn ghost sm" id="refreshDevicesBtn">
+                    <span class="icon" data-icon="refresh" data-icon-size="14"></span>
+                    <span>Refresh devices</span>
+                  </button>
+                </div>
+
+                <div class="audio-block" id="sysBlock">
+                  <div class="toggle-row">
+                    <div class="toggle-text">
+                      <span class="toggle-title">System audio</span>
+                      <span class="toggle-desc">Game sound, music and voice chat.</span>
+                    </div>
+                    <button type="button" class="switch" id="sysEnabled" role="switch" aria-checked="true" aria-label="System audio"></button>
+                  </div>
+                  <div class="field">
+                    <label class="field-label" for="sysDevice">Device</label>
+                    <select class="select" id="sysDevice"></select>
+                  </div>
+                  <div class="field">
+                    <div class="field-label"><label for="sysVolume">Volume</label><span class="value" id="sysVolumeVal">100%</span></div>
+                    <input type="range" class="range" id="sysVolume" min="0" max="200" step="5" value="100" aria-label="System audio volume">
+                  </div>
+                </div>
+
+                <div class="divider"></div>
+
+                <div class="audio-block" id="micBlock">
+                  <div class="toggle-row">
+                    <div class="toggle-text">
+                      <span class="toggle-title">Microphone</span>
+                      <span class="toggle-desc">Your voice, mixed together with system audio.</span>
+                    </div>
+                    <button type="button" class="switch" id="micEnabled" role="switch" aria-checked="true" aria-label="Microphone"></button>
+                  </div>
+                  <div class="field">
+                    <label class="field-label" for="micDevice">Device</label>
+                    <select class="select" id="micDevice"></select>
+                  </div>
+                  <div class="field">
+                    <div class="field-label"><label for="micVolume">Volume</label><span class="value" id="micVolumeVal">100%</span></div>
+                    <input type="range" class="range" id="micVolume" min="0" max="200" step="5" value="100" aria-label="Microphone volume">
+                  </div>
+                </div>
+
+                <p class="field-note" id="audioNote"></p>
+              </section>
+
+              <section class="set-card">
+                <div class="set-head">
+                  <h2 class="set-title">Storage</h2>
+                </div>
+                <p class="set-desc">Clips are saved as MP4 files in this folder. The replay buffer uses a small temporary cache that is cleaned up automatically.</p>
+                <div class="path-box">
+                  <span id="storagePath">—</span>
+                  <span class="path-tag">MP4</span>
+                </div>
+                <div class="btn-row">
+                  <button type="button" class="btn accent" id="changeFolderBtn">
+                    <span class="icon" data-icon="folder" data-icon-size="16"></span>
+                    <span>Change folder</span>
+                  </button>
+                  <button type="button" class="btn" id="settingsOpenFolderBtn">Open folder</button>
+                </div>
+              </section>
+
+              <div class="tech-info" id="techInfo">Zyno 1.0</div>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <!-- Player -->
+  <dialog class="dialog player-dialog" id="playerDialog">
+    <div class="player-head">
+      <div>
+        <div class="player-title" id="playerTitle">Clip</div>
+        <div class="player-meta" id="playerMeta"></div>
+      </div>
+      <button type="button" class="icon-btn" id="playerCloseBtn" aria-label="Close player" title="Close">
+        <span class="icon" data-icon="x" data-icon-size="18"></span>
+      </button>
+    </div>
+    <div class="player-video-wrap">
+      <video id="playerVideo" controls playsinline preload="metadata"></video>
+    </div>
+    <div class="player-foot">
+      <span class="player-foot-note">Saved in your clips folder</span>
+      <div class="btn-row">
+        <button type="button" class="btn sm" id="playerRevealBtn">
+          <span class="icon" data-icon="folder" data-icon-size="15"></span>
+          <span>Show in folder</span>
+        </button>
+        <button type="button" class="btn sm danger-ghost" id="playerDeleteBtn">
+          <span class="icon" data-icon="trash" data-icon-size="15"></span>
+          <span>Delete</span>
+        </button>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- Confirm -->
+  <dialog class="dialog confirm-dialog" id="confirmDialog">
+    <div class="confirm-art"><span class="icon" data-icon="trash" data-icon-size="20"></span></div>
+    <h2 class="confirm-title" id="confirmTitle">Delete clip?</h2>
+    <p class="confirm-message" id="confirmMessage">This clip will be removed from your clips folder. This cannot be undone.</p>
+    <div class="confirm-actions">
+      <button type="button" class="btn" id="confirmCancelBtn">Cancel</button>
+      <button type="button" class="btn danger" id="confirmOkBtn">Delete clip</button>
+    </div>
+  </dialog>
+
+  <div class="toasts" id="toasts" aria-live="polite" aria-atomic="false"></div>
+
+  <script type="module" src="./app.js"></script>
+</body>
+</html>
