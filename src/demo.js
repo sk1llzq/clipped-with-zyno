@@ -235,15 +235,16 @@ function drawFrame() {
   ctx.fill();
   ctx.fillStyle = '#c8f24e';
   ctx.font = '700 18px "JetBrains Mono", monospace';
-  ctx.fillText('WAVE 07', W - 238, 106);
+  ctx.fillText('BLOCK 04821', W - 244, 106);
 
+  // Kept above the app's bottom overlay bar (stage info + hash chip).
   ctx.fillStyle = 'rgba(7, 9, 6, 0.72)';
   ctx.beginPath();
-  ctx.roundRect(W - 264, H - 82, 238, 56, 12);
+  ctx.roundRect(W - 264, H - 122, 238, 56, 12);
   ctx.fill();
   ctx.fillStyle = '#f2f4ec';
   ctx.font = '700 24px "JetBrains Mono", monospace';
-  ctx.fillText('SCORE 04820', W - 246, H - 53);
+  ctx.fillText('GAS 14 GWEI', W - 246, H - 93);
 
   return canvasCtx.canvas.toDataURL('image/jpeg', 0.82);
 }
@@ -276,7 +277,8 @@ export function createDemoBridge() {
     systemAudio: { enabled: true, device: 'auto', volume: 100 },
     storageDir: 'C:\\Users\\demo\\Videos\\Zyno',
     hotkey: 'F8',
-    preview: { enabled: true, sourceId: 'demo-screen' },
+    capture: { mode: 'screen', screenId: 'primary', windowTitle: '', windowApp: '' },
+    preview: { enabled: false },
     closeToTray: true,
   };
 
@@ -301,15 +303,28 @@ export function createDemoBridge() {
     pulseUnavailable: false,
   };
 
+  let sources = {
+    screens: [
+      { id: 'demo-screen', name: 'Display 1 · Primary', width: 2560, height: 1440, primary: true },
+      { id: 'demo-screen-2', name: 'Display 2', width: 1920, height: 1080, primary: false },
+    ],
+    windows: [
+      { id: 'Arena Runner — Simulated Game', title: 'Arena Runner — Simulated Game', app: 'ArenaRunner', pid: 4242 },
+      { id: 'Zyno Demo Scene', title: 'Zyno Demo Scene', app: 'ZynoDemo', pid: 4243 },
+      { id: 'Untitled — Notes', title: 'Untitled — Notes', app: 'Notepad', pid: 4244 },
+    ],
+    windowsError: null,
+  };
+
   let clips = [
-    { id: 'demo-1', name: 'Zyno 2026-12-20 17.42.10.mp4', size: SAMPLE_INFO[0].size, duration: SAMPLE_INFO[0].duration, width: SAMPLE_INFO[0].width, height: SAMPLE_INFO[0].height, hasAudio: true, createdAt: now - 14 * 60 * 1000, url: SAMPLE_INFO[0].url, thumbUrl: SAMPLE_INFO[0].thumbUrl },
-    { id: 'demo-2', name: 'Zyno 2026-12-20 15.20.04.mp4', size: SAMPLE_INFO[1].size, duration: SAMPLE_INFO[1].duration, width: SAMPLE_INFO[1].width, height: SAMPLE_INFO[1].height, hasAudio: true, createdAt: now - 2.6 * 3600 * 1000, url: SAMPLE_INFO[1].url, thumbUrl: SAMPLE_INFO[1].thumbUrl },
-    { id: 'demo-3', name: 'Zyno 2026-12-19 22.08.51.mp4', size: SAMPLE_INFO[2].size, duration: SAMPLE_INFO[2].duration, width: SAMPLE_INFO[2].width, height: SAMPLE_INFO[2].height, hasAudio: true, createdAt: now - 26 * 3600 * 1000, url: SAMPLE_INFO[2].url, thumbUrl: SAMPLE_INFO[2].thumbUrl },
+    { id: '7c3a91e2b4d0f601', name: 'Zyno 2026-12-20 17.42.10.mp4', size: SAMPLE_INFO[0].size, duration: SAMPLE_INFO[0].duration, width: SAMPLE_INFO[0].width, height: SAMPLE_INFO[0].height, hasAudio: true, createdAt: now - 14 * 60 * 1000, url: SAMPLE_INFO[0].url, thumbUrl: SAMPLE_INFO[0].thumbUrl },
+    { id: 'a1e5c9d2f7b04318', name: 'Zyno 2026-12-20 15.20.04.mp4', size: SAMPLE_INFO[1].size, duration: SAMPLE_INFO[1].duration, width: SAMPLE_INFO[1].width, height: SAMPLE_INFO[1].height, hasAudio: true, createdAt: now - 2.6 * 3600 * 1000, url: SAMPLE_INFO[1].url, thumbUrl: SAMPLE_INFO[1].thumbUrl },
+    { id: '4b8d02c6e9a1f735', name: 'Zyno 2026-12-19 22.08.51.mp4', size: SAMPLE_INFO[2].size, duration: SAMPLE_INFO[2].duration, width: SAMPLE_INFO[2].width, height: SAMPLE_INFO[2].height, hasAudio: true, createdAt: now - 26 * 3600 * 1000, url: SAMPLE_INFO[2].url, thumbUrl: SAMPLE_INFO[2].thumbUrl },
   ];
 
   const systemInfo = {
     platform: 'win32',
-    appVersion: '1.0.0',
+    appVersion: '1.1.0',
     ffmpegOk: true,
     ffmpegVersion: 'demo',
     ffmpegError: null,
@@ -318,7 +333,6 @@ export function createDemoBridge() {
     devicesWarning: null,
   };
 
-  let previewSourceId = 'demo-screen';
   let saveCounter = 0;
 
   const clone = (value) => JSON.parse(JSON.stringify(value));
@@ -333,6 +347,7 @@ export function createDemoBridge() {
         status,
         clips,
         devices,
+        sources,
         systemInfo,
         hotkeyOk: true,
         hotkeyError: null,
@@ -417,14 +432,16 @@ export function createDemoBridge() {
       return { ok: true, devices: clone(devices) };
     },
 
-    async listPreviewSources() {
-      return { ok: true, sources: [{ id: 'demo-screen', name: 'Display 1 · Simulated', displayId: 'demo' }] };
+    async listSources() {
+      return { ok: true, sources: clone(sources) };
     },
 
-    async getPreviewFrame(sourceId) {
+    async getPreviewFrame() {
       try {
         const dataUrl = drawFrame();
-        return { ok: true, id: sourceId || previewSourceId, name: 'Display 1 · Simulated', dataUrl };
+        const source = status.state === 'buffering' ? 'buffer' : 'live';
+        const name = settings.capture.mode === 'window' ? settings.capture.windowTitle || 'Simulated window' : 'Display 1 · Simulated';
+        return { ok: true, source, name, dataUrl };
       } catch (err) {
         return { ok: false, error: String(err.message || err) };
       }

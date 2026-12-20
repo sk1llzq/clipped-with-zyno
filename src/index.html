@@ -12,33 +12,41 @@
     <header class="titlebar" id="titlebar">
       <div class="titlebar-title">
         <span class="tb-dot"></span>
-        <span class="tb-name">Zyno</span>
-        <span class="tb-sep">/</span>
+        <span class="tb-name">ZYNO</span>
+        <span class="tb-sep">//</span>
         <span class="tb-page" id="tbPage">Clips</span>
+      </div>
+      <div class="tb-ticker" aria-hidden="true">
+        <span class="tb-tick"><span class="tb-tick-k">FPS</span><span class="tb-tick-v" id="tbFps">60</span></span>
+        <span class="tb-tick"><span class="tb-tick-k">ENC</span><span class="tb-tick-v" id="tbEnc">AUTO</span></span>
+        <span class="tb-tick"><span class="tb-tick-k">CLIPS</span><span class="tb-tick-v" id="tbClips">0</span></span>
       </div>
     </header>
 
     <div class="shell">
       <aside class="sidebar">
         <div class="brand">
-          <svg class="brand-mark" viewBox="0 0 40 40" aria-hidden="true">
-            <rect width="40" height="40" rx="11" fill="#c8f24e"/>
-            <path d="M10.6 10.2h18.8v4.4L19.2 24.8h10.2v5H10.6v-4.4l10.2-10.2H10.6z" fill="#0d100a"/>
+          <svg class="brand-mark" viewBox="0 0 44 44" aria-hidden="true">
+            <path d="M22 2 39.5 12v20L22 42 4.5 32V12z" fill="#c6ff3d"/>
+            <path d="M22 7.2 35 14.7v14.6L22 36.8 9 29.3V14.7z" fill="#05070a"/>
+            <path d="M15.6 15.4h12.8v3.5l-7.6 6.2h7.6v3.6H15.6V25l7.6-6.2h-7.6z" fill="#c6ff3d"/>
           </svg>
           <div class="brand-text">
-            <div class="brand-name">Zyno</div>
-            <div class="brand-sub">Game clipper</div>
+            <div class="brand-name">ZYNO</div>
+            <div class="brand-sub">Replay terminal</div>
           </div>
         </div>
 
         <nav class="nav" aria-label="Main">
           <button type="button" class="nav-item is-active" data-view="library">
-            <span class="icon" data-icon="film" data-icon-size="19"></span>
+            <span class="nav-num">01</span>
+            <span class="icon" data-icon="film" data-icon-size="18"></span>
             <span class="nav-label">Clips</span>
             <span class="nav-badge" id="navClipCount">0</span>
           </button>
           <button type="button" class="nav-item" data-view="settings">
-            <span class="icon" data-icon="sliders" data-icon-size="19"></span>
+            <span class="nav-num">02</span>
+            <span class="icon" data-icon="sliders" data-icon-size="18"></span>
             <span class="nav-label">Settings</span>
           </button>
         </nav>
@@ -46,6 +54,10 @@
         <div class="sidebar-spacer"></div>
 
         <div class="side-status" id="sideStatus">
+          <div class="side-status-head">
+            <span class="eyebrow">Buffer status</span>
+            <span class="side-hash" id="sideHash">0x000000</span>
+          </div>
           <div class="side-status-top">
             <span class="status-dot" id="sideDot"></span>
             <span class="side-state" id="sideState">Idle</span>
@@ -58,7 +70,7 @@
           </div>
         </div>
 
-        <div class="side-foot">v1.0 · Light on purpose</div>
+        <div class="side-foot"><span class="foot-dot"></span><span>v1.1 · Local vault</span></div>
       </aside>
 
       <main class="main" id="main">
@@ -66,17 +78,18 @@
         <section class="view" id="view-library">
           <div class="demo-banner" id="demoBanner" hidden>
             <span class="demo-badge">BROWSER DEMO</span>
-            <span>This is a simulated preview of the interface. Run <code>npm start</code> to capture your screen, audio and real clips.</span>
+            <span>Simulated preview of the interface. Run <code>npm start</code> or the Windows app for real capture.</span>
           </div>
 
           <header class="page-head">
             <div>
+              <div class="page-eyebrow">Clip vault <span class="slash">//</span> Local session</div>
               <h1>Clips</h1>
               <p class="page-sub">Catch the moment. Keep the last few seconds.</p>
             </div>
             <div class="page-actions">
               <button type="button" class="btn ghost" id="openFolderBtn">
-                <span class="icon" data-icon="folder" data-icon-size="17"></span>
+                <span class="icon" data-icon="folder" data-icon-size="16"></span>
                 <span>Open clips folder</span>
               </button>
             </div>
@@ -85,11 +98,29 @@
           <div class="capture-grid">
             <article class="stage-card">
               <div class="stage" id="stage">
-                <img class="preview-img" id="previewImg" alt="Live preview of your screen" hidden>
+                <img class="preview-img" id="previewImg" alt="Live preview of what Zyno captures" hidden>
                 <div class="stage-placeholder" id="stagePlaceholder">
-                  <div class="ph-icon" id="phIcon"><span class="icon" data-icon="monitor-off" data-icon-size="26"></span></div>
+                  <svg class="ph-art" viewBox="0 0 320 64" width="320" height="64" aria-hidden="true">
+                    <g stroke="#22303f" stroke-width="1" stroke-dasharray="2 6">
+                      <path d="M0 56h320M0 8h320"/>
+                    </g>
+                    <g stroke-width="1.6">
+                      <line x1="24" y1="34" x2="24" y2="62" stroke="#c6ff3d"/><rect x="17" y="40" width="14" height="14" fill="#1b300f" stroke="#c6ff3d"/>
+                      <line x1="52" y1="28" x2="52" y2="56" stroke="#ff5d6c"/><rect x="45" y="34" width="14" height="14" fill="#33161b" stroke="#ff5d6c"/>
+                      <line x1="80" y1="24" x2="80" y2="52" stroke="#c6ff3d"/><rect x="73" y="28" width="14" height="16" fill="#1b300f" stroke="#c6ff3d"/>
+                      <line x1="108" y1="18" x2="108" y2="46" stroke="#c6ff3d"/><rect x="101" y="22" width="14" height="16" fill="#1b300f" stroke="#c6ff3d"/>
+                      <line x1="136" y1="22" x2="136" y2="50" stroke="#ff5d6c"/><rect x="129" y="26" width="14" height="15" fill="#33161b" stroke="#ff5d6c"/>
+                      <line x1="164" y1="30" x2="164" y2="58" stroke="#c6ff3d"/><rect x="157" y="34" width="14" height="14" fill="#1b300f" stroke="#c6ff3d"/>
+                      <line x1="192" y1="14" x2="192" y2="42" stroke="#c6ff3d"/><rect x="185" y="18" width="14" height="17" fill="#1b300f" stroke="#c6ff3d"/>
+                      <line x1="220" y1="20" x2="220" y2="48" stroke="#ff5d6c"/><rect x="213" y="24" width="14" height="15" fill="#33161b" stroke="#ff5d6c"/>
+                      <line x1="248" y1="10" x2="248" y2="38" stroke="#c6ff3d"/><rect x="241" y="14" width="14" height="16" fill="#1b300f" stroke="#c6ff3d"/>
+                      <line x1="276" y1="16" x2="276" y2="44" stroke="#c6ff3d"/><rect x="269" y="20" width="14" height="16" fill="#1b300f" stroke="#c6ff3d"/>
+                      <line x1="304" y1="6" x2="304" y2="34" stroke="#c6ff3d"/><rect x="297" y="10" width="14" height="16" fill="#1b300f" stroke="#c6ff3d"/>
+                    </g>
+                  </svg>
+                  <div class="ph-icon" id="phIcon"><span class="icon" data-icon="monitor-off" data-icon-size="24"></span></div>
                   <div class="ph-title" id="phTitle">Preview is off</div>
-                  <div class="ph-text" id="phText">Turn it on to see your screen before you clip.</div>
+                  <div class="ph-text" id="phText">Turn it on to see what Zyno captures before you clip.</div>
                   <button type="button" class="btn ghost sm" id="phBtn">Enable preview</button>
                 </div>
 
@@ -100,12 +131,16 @@
                   </div>
                   <div class="stage-top-right">
                     <span class="stage-chip" id="simChip" hidden>SIMULATED</span>
-                    <select class="stage-select" id="previewSourceSelect" aria-label="Preview screen" hidden></select>
+                    <span class="stage-target" id="stageTarget" title="What Zyno captures">
+                      <span class="icon" id="stageTargetIcon" data-icon="monitor" data-icon-size="13"></span>
+                      <span id="stageTargetText">SCREEN · DISPLAY 1</span>
+                    </span>
                   </div>
                 </div>
 
                 <div class="stage-bottom">
-                  <span class="stage-meta" id="stageMeta">60 FPS · High quality</span>
+                  <span class="stage-meta" id="stageMeta">60 FPS · High quality · Source</span>
+                  <span class="stage-hash" id="stageHash">0x000000</span>
                 </div>
               </div>
 
@@ -114,13 +149,16 @@
                   <button type="button" class="switch" id="previewSwitch" role="switch" aria-checked="false" aria-label="Live preview"></button>
                   <label class="switch-label" id="previewSwitchLabel" for="previewSwitch">Live preview</label>
                 </div>
-                <div class="stage-hint" id="stageHint">Low-cost screen check. Turn it off to save even more resources.</div>
+                <div class="stage-hint" id="stageHint">Shows the screen or window you capture. Turn it off to save resources.</div>
               </div>
             </article>
 
             <aside class="control-card">
               <div class="control-status">
-                <div class="eyebrow">REPLAY BUFFER</div>
+                <div class="control-head">
+                  <span class="eyebrow">Replay buffer</span>
+                  <span class="control-tag" id="controlEnc">AUTO</span>
+                </div>
                 <div class="buffer-line">
                   <span class="big-state" id="bufferState">Idle</span>
                   <span class="timer" id="bufferTimer">00:00</span>
@@ -142,6 +180,21 @@
               <div class="divider"></div>
 
               <div class="control-field">
+                <div class="field-label"><span>Capture source</span><span class="field-aside" id="captureSourceAside">Screen</span></div>
+                <div class="segmented" id="captureModeSeg" role="group" aria-label="What to capture">
+                  <button type="button" data-mode="screen">Screen</button>
+                  <button type="button" data-mode="window">Window</button>
+                </div>
+                <div class="source-row">
+                  <select class="select" id="captureSourceSelect" aria-label="Capture source"></select>
+                  <button type="button" class="icon-btn source-refresh" id="refreshSourcesBtn" title="Refresh screens and windows" aria-label="Refresh screens and windows">
+                    <span class="icon" data-icon="refresh" data-icon-size="16"></span>
+                  </button>
+                </div>
+                <div class="field-note" id="captureSourceNote">The buffer records this screen. Pick Window to record one app only.</div>
+              </div>
+
+              <div class="control-field">
                 <div class="field-label"><span>Clip length</span><span class="field-aside" id="clipLengthHint">last 30 seconds</span></div>
                 <div class="segmented" id="clipLengthSeg" role="group" aria-label="Clip length">
                   <button type="button" data-seconds="15">15s</button>
@@ -155,7 +208,7 @@
                 <button type="button" class="audio-chip" id="chipSystem" data-audio="system" title="Open audio settings">
                   <span class="chip-icon"><span class="icon" id="chipSystemIcon" data-icon="speaker" data-icon-size="16"></span></span>
                   <span class="chip-text">
-                    <span class="chip-name">System audio</span>
+                    <span class="chip-name">System audio <span class="chip-tag">SYS</span></span>
                     <span class="chip-val" id="chipSystemVal">On · Automatic</span>
                   </span>
                   <span class="chip-dot"></span>
@@ -163,7 +216,7 @@
                 <button type="button" class="audio-chip" id="chipMic" data-audio="mic" title="Open audio settings">
                   <span class="chip-icon"><span class="icon" id="chipMicIcon" data-icon="mic" data-icon-size="16"></span></span>
                   <span class="chip-text">
-                    <span class="chip-name">Microphone</span>
+                    <span class="chip-name">Microphone <span class="chip-tag">MIC</span></span>
                     <span class="chip-val" id="chipMicVal">On · Automatic</span>
                   </span>
                   <span class="chip-dot"></span>
@@ -178,7 +231,10 @@
           </div>
 
           <div class="section-head">
-            <h2>Recent clips</h2>
+            <div class="section-title">
+              <span class="eyebrow">Vault</span>
+              <h2>Recent clips</h2>
+            </div>
             <div class="section-tools">
               <span class="count-label" id="clipCountLabel">0 clips saved</span>
               <button type="button" class="icon-btn" id="refreshClipsBtn" title="Rescan clips folder" aria-label="Rescan clips folder">
@@ -194,6 +250,7 @@
         <section class="view" id="view-settings" hidden>
           <header class="page-head">
             <div>
+              <div class="page-eyebrow">Terminal config <span class="slash">//</span> Auto-save on</div>
               <h1>Settings</h1>
               <p class="page-sub">Tune capture, audio and saving. Changes apply right away.</p>
             </div>
@@ -211,9 +268,10 @@
             <div class="settings-col">
               <section class="set-card">
                 <div class="set-head">
-                  <h2 class="set-title">Capture</h2>
+                  <h2 class="set-title"><span class="set-num">01</span> Capture</h2>
                   <span class="set-tag">Replay buffer</span>
                 </div>
+                <p class="field-note">The screen or window is picked on the Clips screen, above Start buffer.</p>
 
                 <div class="field">
                   <div class="field-label"><span>Clip length</span><span class="field-aside">How far back a clip reaches</span></div>
@@ -282,7 +340,7 @@
 
               <section class="set-card">
                 <div class="set-head">
-                  <h2 class="set-title">Shortcut &amp; app</h2>
+                  <h2 class="set-title"><span class="set-num">02</span> Shortcut &amp; app</h2>
                 </div>
 
                 <div class="field">
@@ -312,7 +370,7 @@
             <div class="settings-col">
               <section class="set-card">
                 <div class="set-head">
-                  <h2 class="set-title">Audio</h2>
+                  <h2 class="set-title"><span class="set-num">03</span> Audio</h2>
                   <button type="button" class="btn ghost sm" id="refreshDevicesBtn">
                     <span class="icon" data-icon="refresh" data-icon-size="14"></span>
                     <span>Refresh devices</span>
@@ -362,7 +420,7 @@
 
               <section class="set-card">
                 <div class="set-head">
-                  <h2 class="set-title">Storage</h2>
+                  <h2 class="set-title"><span class="set-num">04</span> Vault</h2>
                 </div>
                 <p class="set-desc">Clips are saved as MP4 files in this folder. The replay buffer uses a small temporary cache that is cleaned up automatically.</p>
                 <div class="path-box">
@@ -378,7 +436,7 @@
                 </div>
               </section>
 
-              <div class="tech-info" id="techInfo">Zyno 1.0</div>
+              <div class="tech-info" id="techInfo">Zyno 1.1</div>
             </div>
           </div>
         </section>
@@ -390,6 +448,7 @@
   <dialog class="dialog player-dialog" id="playerDialog">
     <div class="player-head">
       <div>
+        <div class="eyebrow">Vault entry</div>
         <div class="player-title" id="playerTitle">Clip</div>
         <div class="player-meta" id="playerMeta"></div>
       </div>

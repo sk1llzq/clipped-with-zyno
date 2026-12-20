@@ -16,6 +16,7 @@ const files = [
   'electron/capture.js',
   'electron/clips.js',
   'electron/settings.js',
+  'electron/sources.js',
   'src/app.js',
   'src/demo.js',
   'src/format.js',

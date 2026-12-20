@@ -11,6 +11,7 @@ const {
   resolveFfmpeg,
   buildCaptureArgs,
   buildEncoderArgs,
+  planCaptureAttempts,
   parseDshowDevices,
   parseAvfoundationDevices,
   parsePactlSources,
@@ -20,6 +21,7 @@ const {
 const { normalizeSettings, deepMerge, isValidHotkey, defaultSettings } = require('../electron/settings');
 const { parseM3u8, selectTrailingSegments } = require('../electron/capture');
 const { parseMediaInfo, isZynoClipName, formatFileTimestamp } = require('../electron/clips');
+const { parseWindowList } = require('../electron/sources');
 
 const baseSettings = () => ({
   ...defaultSettings('/home/user'),
@@ -37,6 +39,8 @@ test('settings: defaults, merging and clamping', () => {
   assert.equal(defaults.clipLength, 30);
   assert.equal(defaults.fps, 60);
   assert.equal(defaults.storageDir, path.join('/videos', 'Zyno'));
+  assert.deepEqual(defaults.capture, { mode: 'screen', screenId: 'primary', windowTitle: '', windowApp: '' });
+  assert.equal(defaults.preview.enabled, false, 'preview starts off to keep the game smooth');
 
   const merged = deepMerge(defaults, { mic: { enabled: false }, clipLength: 60 });
   assert.equal(merged.clipLength, 60);
@@ -55,7 +59,8 @@ test('settings: defaults, merging and clamping', () => {
       systemAudio: { enabled: true, device: 'Speakers', volume: -20 },
       storageDir: '  /tmp/clips  ',
       hotkey: 'Ctrl+Shift+K',
-      preview: { enabled: false, sourceId: 'screen:1:0' },
+      capture: { mode: 'window', screenId: ' 42 ', windowTitle: 'Arena Runner', windowApp: 'ArenaRunner', extra: 'ignored' },
+      preview: { enabled: true, sourceId: 'screen:1:0' },
       cursor: false,
       closeToTray: false,
     },
@@ -73,9 +78,18 @@ test('settings: defaults, merging and clamping', () => {
   assert.equal(normalized.systemAudio.device, 'Speakers');
   assert.equal(normalized.storageDir, '/tmp/clips');
   assert.equal(normalized.hotkey, 'Ctrl+Shift+K');
-  assert.deepEqual(normalized.preview, { enabled: false, sourceId: 'screen:1:0' });
+  assert.deepEqual(normalized.capture, { mode: 'window', screenId: '42', windowTitle: 'Arena Runner', windowApp: 'ArenaRunner' });
+  assert.deepEqual(normalized.preview, { enabled: true });
   assert.equal(normalized.cursor, false);
   assert.equal(normalized.closeToTray, false);
+
+  // A window target with no window title falls back to screen capture.
+  const noWindow = normalizeSettings({ capture: { mode: 'window', windowTitle: '' } }, defaults);
+  assert.equal(noWindow.capture.mode, 'screen');
+  const badMode = normalizeSettings({ capture: { mode: 'monitor' } }, defaults);
+  assert.equal(badMode.capture.mode, 'screen');
+  const oldPreview = normalizeSettings({ preview: { enabled: true, sourceId: 'screen:1:0' } }, defaults);
+  assert.deepEqual(oldPreview.preview, { enabled: true }, 'old preview source ids are dropped');
 
   assert.equal(isValidHotkey('F8'), true);
   assert.equal(isValidHotkey('CommandOrControl+Shift+K'), true);
@@ -120,8 +134,9 @@ test('capture args: Windows desktop + two audio inputs', () => {
   assert.equal(hasSystem, true);
   const cmd = args.join(' ');
   assert.match(cmd, /-f gdigrab -framerate 60 -draw_mouse 1 -i desktop/);
-  assert.match(cmd, /-f dshow -i audio=Mic A/);
-  assert.match(cmd, /-f dshow -i audio=Stereo Mix/);
+  assert.doesNotMatch(cmd, /-offset_x/, 'no region is added when the screen size is unknown');
+  assert.match(cmd, /-f dshow -audio_buffer_size 50 -rtbufsize 16M -i audio=Mic A/);
+  assert.match(cmd, /-f dshow -audio_buffer_size 50 -rtbufsize 16M -i audio=Stereo Mix/);
   assert.match(cmd, /volume=1\[mic\]/);
   assert.match(cmd, /volume=0\.8\[sys\]/);
   assert.match(cmd, /amix=inputs=2:duration=longest:dropout_transition=0:normalize=0\[aout\]/);
@@ -129,8 +144,153 @@ test('capture args: Windows desktop + two audio inputs', () => {
   assert.match(cmd, /-c:v libx264 -preset veryfast -crf 18 -maxrate 40M -bufsize 80M/);
   assert.match(cmd, /-c:a aac -b:a 192k -ar 48000 -ac 2/);
   assert.match(cmd, /-f segment -segment_time 1 -segment_format mpegts -reset_timestamps 1/);
-  assert.match(cmd, /-segment_list_type m3u8 -segment_list_flags \+live/);
+  assert.match(cmd, /-segment_list_type m3u8 -segment_list_flags \+live -segment_list_size 50/);
   assert.ok(args[args.length - 1].endsWith('seg_%06d.ts'));
+});
+
+test('capture args: Windows screen region and window capture', () => {
+  const settings = baseSettings();
+  settings.mic.enabled = false;
+  settings.systemAudio.enabled = false;
+
+  const region = buildCaptureArgs({
+    settings,
+    platform: 'win32',
+    display: { x: 1920, y: 0, width: 2560, height: 1440, primary: false },
+    resolvedEncoder: 'x264',
+    resolvedDevices: { mic: null, system: null },
+    bufferDir: 'C:\\temp\\buf',
+    method: 'gdigrab',
+  });
+  assert.match(region.args.join(' '), /-f gdigrab -framerate 60 -draw_mouse 1 -offset_x 1920 -offset_y 0 -video_size 2560x1440 -i desktop/);
+
+  settings.capture = { mode: 'window', screenId: 'primary', windowTitle: 'Arena Runner — Simulated Game', windowApp: 'ArenaRunner' };
+  const win = buildCaptureArgs({
+    settings,
+    platform: 'win32',
+    display: { x: 0, y: 0, width: 2560, height: 1440, primary: true },
+    resolvedEncoder: 'x264',
+    resolvedDevices: { mic: null, system: null },
+    bufferDir: 'C:\\temp\\buf',
+    method: 'gdigrab-window',
+  });
+  const winCmd = win.args.join(' ');
+  assert.match(winCmd, /-f gdigrab -framerate 60 -draw_mouse 1 -i title=Arena Runner — Simulated Game/);
+  assert.doesNotMatch(winCmd, /-offset_x/);
+  assert.equal(win.method, 'gdigrab-window');
+
+  settings.capture.windowTitle = '';
+  assert.throws(
+    () =>
+      buildCaptureArgs({
+        settings,
+        platform: 'win32',
+        display: null,
+        resolvedEncoder: 'x264',
+        resolvedDevices: { mic: null, system: null },
+        bufferDir: 'C:\\temp\\buf',
+        method: 'gdigrab-window',
+      }),
+    /Pick a window/
+  );
+});
+
+test('capture args: Windows Desktop Duplication (ddagrab) downloads frames for software and QSV encoding', () => {
+  const settings = baseSettings();
+  settings.mic.enabled = false;
+  settings.systemAudio.enabled = false;
+  const x264 = buildCaptureArgs({
+    settings,
+    platform: 'win32',
+    display: { x: 0, y: 0, width: 2560, height: 1440, primary: true },
+    resolvedEncoder: 'x264',
+    resolvedDevices: { mic: null, system: null },
+    bufferDir: 'C:\\temp\\buf',
+    method: 'ddagrab',
+  });
+  const cmd = x264.args.join(' ');
+  assert.match(cmd, /-init_hw_device d3d11va -thread_queue_size 512 -f lavfi -i ddagrab=output_idx=0:framerate=60:draw_mouse=1/);
+  assert.match(cmd, /-vf hwdownload,format=bgra,format=yuv420p -c:v libx264/);
+  assert.equal(x264.method, 'ddagrab');
+
+  settings.resolution = '1080p';
+  const qsv = buildCaptureArgs({
+    settings,
+    platform: 'win32',
+    display: { x: 0, y: 0, width: 2560, height: 1440, primary: true },
+    resolvedEncoder: 'qsv',
+    resolvedDevices: { mic: null, system: null },
+    bufferDir: 'C:\\temp\\buf',
+    method: 'ddagrab',
+  });
+  const qsvCmd = qsv.args.join(' ');
+  assert.match(qsvCmd, /-vf hwdownload,format=bgra,scale=-2:'min\(ih,1080\)':flags=lanczos,format=nv12 -c:v h264_qsv/);
+});
+
+test('capture attempts: fast path first, then GDI, then CPU x264', () => {
+  assert.deepEqual(
+    planCaptureAttempts({ platform: 'win32', mode: 'screen', displayPrimary: true, hasDdagrab: true, encoder: 'nvenc' }),
+    [
+      { method: 'ddagrab', encoder: 'nvenc', encoderFallback: false, methodFallback: false },
+      { method: 'gdigrab', encoder: 'nvenc', encoderFallback: false, methodFallback: true },
+      { method: 'gdigrab', encoder: 'x264', encoderFallback: true, methodFallback: true },
+    ]
+  );
+  assert.deepEqual(
+    planCaptureAttempts({ platform: 'win32', mode: 'window', displayPrimary: true, hasDdagrab: true, encoder: 'x264' }),
+    [{ method: 'gdigrab-window', encoder: 'x264', encoderFallback: false, methodFallback: false }]
+  );
+  assert.deepEqual(
+    planCaptureAttempts({ platform: 'win32', mode: 'screen', displayPrimary: false, hasDdagrab: true, encoder: 'auto' }),
+    [
+      { method: 'gdigrab', encoder: 'auto', encoderFallback: false, methodFallback: false },
+      { method: 'gdigrab', encoder: 'x264', encoderFallback: true, methodFallback: false },
+    ]
+  );
+  assert.deepEqual(
+    planCaptureAttempts({ platform: 'win32', mode: 'screen', displayPrimary: true, hasDdagrab: false, encoder: 'x264' }),
+    [{ method: 'gdigrab', encoder: 'x264', encoderFallback: false, methodFallback: false }]
+  );
+  assert.deepEqual(
+    planCaptureAttempts({ platform: 'linux', mode: 'screen', displayPrimary: true, hasDdagrab: false, encoder: 'vaapi' }),
+    [
+      { method: 'x11grab', encoder: 'vaapi', encoderFallback: false, methodFallback: false },
+      { method: 'x11grab', encoder: 'x264', encoderFallback: true, methodFallback: false },
+    ]
+  );
+  assert.deepEqual(
+    planCaptureAttempts({ platform: 'darwin', mode: 'screen', displayPrimary: true, hasDdagrab: false, encoder: 'videotoolbox' }),
+    [
+      { method: 'avfoundation', encoder: 'videotoolbox', encoderFallback: false, methodFallback: false },
+      { method: 'avfoundation', encoder: 'x264', encoderFallback: true, methodFallback: false },
+    ]
+  );
+});
+
+test('window list parsing: keeps useful windows, drops shell windows and duplicates', () => {
+  const rows = [
+    { pid: 10, app: 'Zyno', title: 'Zyno', hwnd: 1 },
+    { pid: 11, app: 'explorer', title: 'Program Manager', hwnd: 2 },
+    { pid: 12, app: 'chrome', title: 'YouTube — Google Chrome', hwnd: 3 },
+    { pid: 13, app: 'chrome', title: 'YouTube — Google Chrome', hwnd: 4 },
+    { pid: 14, app: 'ArenaRunner', title: '  Arena   Runner  ', hwnd: 5 },
+    { pid: 15, app: 'TextInputHost', title: 'Windows Input Experience', hwnd: 6 },
+    { pid: 16, app: 'notepad', title: '', hwnd: 7 },
+    { pid: 17, app: 'discord', title: 'Discord', hwnd: 8 },
+    { pid: 19, app: 'game', title: 'Owned by us', hwnd: 9 },
+  ];
+  const parsed = parseWindowList(rows, { excludePid: 19 });
+  assert.deepEqual(parsed.map((w) => `${w.app}:${w.title}`), [
+    'ArenaRunner:Arena Runner',
+    'chrome:YouTube — Google Chrome',
+    'discord:Discord',
+  ]);
+  assert.equal(parsed[0].id, 'Arena Runner');
+  // PowerShell returns one object (not a list) when only one window is open.
+  const single = parseWindowList({ pid: 21, app: 'Code', title: 'main.js — Visual Studio Code', hwnd: 1 });
+  assert.equal(single.length, 1);
+  assert.equal(single[0].title, 'main.js — Visual Studio Code');
+  assert.deepEqual(parseWindowList(null), []);
 });
 
 test('capture args: Windows with system audio only maps a single audio chain', () => {

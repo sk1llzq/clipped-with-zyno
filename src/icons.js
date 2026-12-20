@@ -25,6 +25,9 @@ const ICONS = {
   clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7.5V12l3 2"/>',
   volume: '<path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z"/><path d="M15.5 9.2a4 4 0 0 1 0 5.6"/>',
   chevron: '<path d="m6 9 6 6 6-6"/>',
+  window: '<rect x="3" y="4.5" width="18" height="15" rx="2.2"/><path d="M3 8.8h18M6.2 6.7h.01M8.8 6.7h.01"/>',
+  hash: '<path d="M9.5 4 8 20M16 4l-1.5 16M5 9h15M4 15h15"/>',
+  vault: '<rect x="3.5" y="3.5" width="17" height="17" rx="2.6"/><circle cx="12" cy="12" r="4"/><path d="M12 8v8M8 12h8"/>',
 };
 
 export function icon(name, size = 18, strokeWidth = 1.8) {

@@ -100,6 +100,53 @@ function runCapture(bin, args, timeout = 30000) {
   });
 }
 
+/** Run a short FFmpeg job and collect binary stdout (for example one JPEG frame). */
+function runCaptureBuffer(bin, args, timeout = 8000, maxBytes = 8 * 1024 * 1024) {
+  return new Promise((resolve) => {
+    let child;
+    try {
+      child = spawn(bin, args, { stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
+    } catch (err) {
+      resolve({ ok: false, stdout: Buffer.alloc(0), stderr: String(err.message || err), code: -1 });
+      return;
+    }
+    const chunks = [];
+    let size = 0;
+    let stderr = '';
+    let done = false;
+    const finish = (value) => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      resolve(value);
+    };
+    const timer = setTimeout(() => {
+      try {
+        child.kill('SIGKILL');
+      } catch {
+        // ignore
+      }
+      finish({ ok: false, stdout: Buffer.concat(chunks), stderr: stderr + '\nTimed out', code: -1 });
+    }, timeout);
+    child.stdout.on('data', (d) => {
+      if (size >= maxBytes) return;
+      const room = maxBytes - size;
+      const part = d.length > room ? d.subarray(0, room) : d;
+      chunks.push(part);
+      size += part.length;
+    });
+    child.stderr.on('data', (d) => {
+      stderr = (stderr + d.toString()).slice(-4000);
+    });
+    child.on('error', (err) => {
+      finish({ ok: false, stdout: Buffer.concat(chunks), stderr: String(err.message || err), code: -1 });
+    });
+    child.on('close', (code) => {
+      finish({ ok: code === 0 && size > 0, stdout: Buffer.concat(chunks), stderr, code });
+    });
+  });
+}
+
 /** Read duration/resolution/codecs without ffprobe (uses ffmpeg's info banner). */
 async function probeMedia(ffmpegPath, file) {
   const res = await runCapture(ffmpegPath, ['-hide_banner', '-i', file], 15000);
@@ -240,4 +287,5 @@ module.exports = {
   scanClips,
   removeClipFiles,
   runCapture,
+  runCaptureBuffer,
 };

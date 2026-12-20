@@ -18,6 +18,7 @@ const { EventEmitter } = require('node:events');
 
 const {
   buildCaptureArgs,
+  planCaptureAttempts,
   resolveEncoder,
   encoderLabel,
   pickDevice,
@@ -32,6 +33,7 @@ const {
   thumbPathFor,
   clipId,
   runCapture,
+  runCaptureBuffer,
 } = require('./clips');
 
 function delay(ms) {
@@ -113,6 +115,7 @@ class CaptureEngine extends EventEmitter {
     this.saving = false;
     this._encoder = null;
     this._proc = null;
+    this._method = null;
     this._stderr = '';
     this._stopping = false;
     this._cleanupTimer = null;
@@ -129,6 +132,7 @@ class CaptureEngine extends EventEmitter {
       warnings: [...this.warnings],
       encoder: this._encoder ? this._encoder.encoder : null,
       encoderLabel: this._encoder ? this._encoder.label : null,
+      method: this._method || null,
     };
   }
 
@@ -168,6 +172,7 @@ class CaptureEngine extends EventEmitter {
     }
     const child = this._proc;
     this._proc = null;
+    this._method = null;
     this._stopping = true;
     if (child) {
       try {
@@ -272,62 +277,104 @@ class CaptureEngine extends EventEmitter {
       warnings.push(`${encoderLabel(encoderInfo.requested)} is not available on this PC. Using CPU x264 instead.`);
     }
 
-    let built;
-    try {
-      built = buildCaptureArgs({
-        settings,
-        platform: this.platform,
-        display: this._resolveDisplay(),
-        resolvedEncoder: encoderInfo.encoder,
-        resolvedDevices,
-        testSource: this.testSource,
-        bufferDir: this.bufferDir,
-      });
-    } catch (err) {
-      const msg = err.message || 'Could not build the capture command.';
-      this._setState('error', { error: msg, warnings });
-      throw new Error(msg);
+    const capture = settings.capture || {};
+    const captureMode = capture.mode === 'window' ? 'window' : 'screen';
+    const display = this._resolveDisplay();
+    const attempts = this.testSource
+      ? [{ method: 'test', encoder: encoderInfo.encoder, encoderFallback: false, methodFallback: false }]
+      : planCaptureAttempts({
+          platform: this.platform,
+          mode: captureMode,
+          displayPrimary: !display || display.primary !== false,
+          hasDdagrab: !!this.caps.hasDdagrab,
+          encoder: encoderInfo.encoder,
+        });
+
+    let started = null;
+    let lastError = '';
+    for (const attempt of attempts) {
+      let built;
+      try {
+        built = buildCaptureArgs({
+          settings,
+          platform: this.platform,
+          display,
+          resolvedEncoder: attempt.encoder,
+          resolvedDevices,
+          testSource: this.testSource,
+          bufferDir: this.bufferDir,
+          method: attempt.method,
+        });
+      } catch (err) {
+        const msg = err.message || 'Could not build the capture command.';
+        this._setState('error', { error: msg, warnings, startedAt: null });
+        throw new Error(msg);
+      }
+
+      // Each attempt starts with an empty buffer folder so old segments never mix in.
+      try {
+        await fsp.rm(this.bufferDir, { recursive: true, force: true });
+        await fsp.mkdir(this.bufferDir, { recursive: true });
+      } catch (err) {
+        const msg = `Could not prepare the buffer folder: ${err.message}`;
+        this._setState('error', { error: msg, warnings, startedAt: null });
+        throw new Error(msg);
+      }
+
+      this._stderr = '';
+      this._listPath = built.listPath;
+
+      let child;
+      try {
+        child = spawn(this.ffmpegPath, built.args, {
+          stdio: ['pipe', 'ignore', 'pipe'],
+          windowsHide: true,
+        });
+      } catch (err) {
+        const msg = `FFmpeg could not start: ${err.message}`;
+        this._setState('error', { error: msg, warnings, startedAt: null });
+        throw new Error(msg);
+      }
+      this._collectStderr(child);
+
+      // Wait until FFmpeg fails or the first segment shows up in the playlist.
+      const early = await this._waitStartup(child, built.listPath);
+      if (!early.exited) {
+        started = { child, built, attempt };
+        break;
+      }
+
+      lastError = formatFfmpegError(this._stderr);
+      try {
+        child.kill('SIGKILL');
+      } catch {
+        // already gone
+      }
     }
 
-    this.warnings = warnings;
-    this._listPath = built.listPath;
-
-    let child;
-    try {
-      child = spawn(this.ffmpegPath, built.args, {
-        stdio: ['pipe', 'ignore', 'pipe'],
-        windowsHide: true,
-      });
-    } catch (err) {
-      const msg = `FFmpeg could not start: ${err.message}`;
-      this._setState('error', { error: msg, warnings });
-      throw new Error(msg);
-    }
-
-    this._proc = child;
-    this._attach(child);
-
-    // Give FFmpeg a moment to open devices so immediate failures surface now.
-    const early = await new Promise((resolve) => {
-      let settled = false;
-      const finish = (value) => {
-        if (settled) return;
-        settled = true;
-        clearTimeout(timer);
-        resolve(value);
-      };
-      const timer = setTimeout(() => finish({ exited: false }), 1100);
-      child.once('error', (err) => finish({ exited: true, error: err }));
-      child.once('exit', (code, signal) => finish({ exited: true, code, signal }));
-    });
-
-    if (early.exited || !this._proc) {
-      const msg = this.error || formatFfmpegError(this._stderr) || 'FFmpeg stopped during startup.';
-      this.error = msg;
+    if (!started) {
+      const msg = lastError || 'FFmpeg stopped during startup.';
+      this._method = null;
       if (this.state !== 'error') this._setState('error', { error: msg, warnings, startedAt: null });
       throw new Error(msg);
     }
 
+    const { child, built, attempt } = started;
+    this._proc = child;
+    this._method = built.method;
+    this._attach(child);
+
+    if (attempt.encoderFallback) {
+      this._encoder = { encoder: 'x264', label: encoderLabel('x264'), fellBack: false, requested: settings.encoder };
+      warnings.push(`${encoderLabel(encoderInfo.encoder)} could not start on this PC. Using CPU x264 instead.`);
+    }
+    if (attempt.methodFallback) {
+      warnings.push(
+        'Fast screen capture (Desktop Duplication) is not available here, so Zyno uses the older GDI capture. If clips look choppy, try 30 FPS or the 1080p limit in Settings.'
+      );
+    }
+
+    this.warnings = warnings;
     this._setState('buffering', { startedAt: Date.now(), error: null, warnings });
     this._cleanupTimer = setInterval(() => {
       this._cleanupBuffer().catch(() => {});
@@ -349,23 +396,72 @@ class CaptureEngine extends EventEmitter {
     return 'No desktop audio (monitor) source was found. Pick a system audio device in Settings.';
   }
 
-  _attach(child) {
-    child.stdin.on('error', () => {});
-    child.stderr.on('data', (chunk) => {
-      const text = chunk.toString().replace(/\x1b\[[0-9;]*m/g, '');
-      this._stderr = (this._stderr + text).slice(-24000);
+  _collectStderr(child) {
+    if (child.stdin) child.stdin.on('error', () => {});
+    if (child.stderr) {
+      child.stderr.on('data', (chunk) => {
+        const text = chunk.toString().replace(/\x1b\[[0-9;]*m/g, '');
+        this._stderr = (this._stderr + text).slice(-24000);
+      });
+    }
+  }
+
+  /**
+   * Wait until FFmpeg either fails or proves it is capturing (first segment
+   * listed). This lets the engine try the next fallback when a fast path fails.
+   */
+  _waitStartup(child, listPath) {
+    return new Promise((resolve) => {
+      let settled = false;
+      let checking = false;
+      const finish = (value) => {
+        if (settled) return;
+        settled = true;
+        clearInterval(poll);
+        clearTimeout(timer);
+        child.removeListener('exit', onGone);
+        child.removeListener('error', onGone);
+        resolve(value);
+      };
+      const onGone = () => finish({ exited: true });
+      child.once('exit', onGone);
+      child.once('error', onGone);
+      const poll = setInterval(async () => {
+        if (settled || checking) return;
+        checking = true;
+        try {
+          const text = await fsp.readFile(listPath, 'utf8');
+          if (text.includes('.ts')) finish({ exited: false });
+        } catch {
+          // no list yet
+        } finally {
+          checking = false;
+        }
+      }, 120);
+      if (poll.unref) poll.unref();
+      // If FFmpeg is still alive after this long, accept it and let it finish opening devices.
+      const timer = setTimeout(() => finish({ exited: false }), 4500);
+      if (timer.unref) timer.unref();
     });
+  }
+
+  _attach(child) {
     child.on('error', (err) => {
       if (this._proc !== child) return;
       this._proc = null;
+      this._method = null;
       this._clearCleanup();
-      if (this._stopping) return;
+      if (this._stopping) {
+        this._setState('idle', { startedAt: null, warnings: [], error: null });
+        return;
+      }
       const msg = `FFmpeg could not start: ${err.message}`;
       this._setState('error', { error: msg, startedAt: null });
     });
     child.on('exit', (code) => {
       if (this._proc !== child) return;
       this._proc = null;
+      this._method = null;
       this._clearCleanup();
       if (this._stopping) {
         this._setState('idle', { startedAt: null, warnings: [], error: null });
@@ -408,6 +504,7 @@ class CaptureEngine extends EventEmitter {
     }
 
     if (this._proc) this._proc = null;
+    this._method = null;
     this._stopping = false;
     this.saving = false;
     this._setState('idle', { startedAt: null, warnings: [], error: null });
@@ -428,17 +525,48 @@ class CaptureEngine extends EventEmitter {
     }
   }
 
+  /**
+   * Grab one JPEG frame from the newest finished buffer segment.
+   * This powers the preview while buffering at almost no extra cost, and it
+   * shows exactly what the buffer records (including window capture).
+   */
+  async getPreviewFrame() {
+    if (this.state !== 'buffering' || !this._proc) return null;
+    const segments = await this._readSegments();
+    if (!segments.length) return null;
+    // Newest segment first; fall back to the one before it if reading fails.
+    const picks = segments.slice(-2).reverse();
+    for (const seg of picks) {
+      const file = path.join(this.bufferDir, seg.name);
+      const res = await runCaptureBuffer(
+        this.ffmpegPath,
+        ['-hide_banner', '-loglevel', 'error', '-i', file, '-frames:v', '1', '-vf', 'scale=960:-2:flags=bilinear', '-q:v', '5', '-f', 'image2pipe', '-c:v', 'mjpeg', '-'],
+        6000
+      );
+      if (res.ok && res.stdout && res.stdout.length > 64) return { jpeg: res.stdout, name: seg.name };
+      if (this.state !== 'buffering' || !this._proc) return null;
+    }
+    return null;
+  }
+
   async _cleanupBuffer() {
     const settings = this.getSettings();
-    const keepCount = Math.max(30, Math.round(Number(settings.clipLength) || 30) + 30);
-    const segments = await this._readSegments();
+    // Keep a little more than the longest clip so a slow save never misses data.
+    const keepCount = Math.max(40, Math.round(Number(settings.clipLength) || 30) + 30);
+    let names;
+    try {
+      names = await fsp.readdir(this.bufferDir);
+    } catch {
+      return;
+    }
+    const segments = names.filter((name) => /^seg_\d+\.ts$/.test(name)).sort();
     if (segments.length <= keepCount) return;
     const old = segments.slice(0, segments.length - keepCount);
-    for (const seg of old) {
+    for (const name of old) {
       try {
-        await fsp.unlink(path.join(this.bufferDir, seg.name));
+        await fsp.unlink(path.join(this.bufferDir, name));
       } catch {
-        // already gone
+        // The file is still open or already gone; the next pass tries again.
       }
     }
   }

@@ -160,6 +160,7 @@ function getCapabilities(ffmpegPath) {
       hasDshow: false,
       hasAvfoundation: false,
       hasLavfi: false,
+      hasDdagrab: false,
       error: versionRun.error ? String(versionRun.error.message || versionRun.error) : 'FFmpeg could not be started.',
     };
     capsCache.set(ffmpegPath, caps);
@@ -170,6 +171,7 @@ function getCapabilities(ffmpegPath) {
   const version = versionLine.replace(/^ffmpeg version\s+/i, '').trim();
   const encRun = runSync(ffmpegPath, ['-hide_banner', '-encoders']);
   const devRun = runSync(ffmpegPath, ['-hide_banner', '-devices']);
+  const filterRun = runSync(ffmpegPath, ['-hide_banner', '-filters']);
 
   const encoders = [];
   for (const line of (encRun.stdout + '\n' + encRun.stderr).split(/\r?\n/)) {
@@ -184,6 +186,11 @@ function getCapabilities(ffmpegPath) {
 
   const encoderSet = new Set(encoders);
   const deviceSet = new Set(devices);
+  const filterSet = new Set();
+  for (const line of (filterRun.stdout + '\n' + filterRun.stderr).split(/\r?\n/)) {
+    const m = /^\s*[.TSC]{3}\s+(\S+)\s+/.exec(line);
+    if (m) filterSet.add(m[1]);
+  }
   const preferredPlatform = process.platform === 'win32' || process.platform === 'darwin' || process.platform === 'linux' ? process.platform : 'linux';
   const compiledHardware = (HARDWARE_CANDIDATES[preferredPlatform] || []).filter((id) => encoderSet.has('h264_' + id));
 
@@ -200,6 +207,7 @@ function getCapabilities(ffmpegPath) {
     hasDshow: deviceSet.has('dshow'),
     hasAvfoundation: deviceSet.has('avfoundation'),
     hasLavfi: deviceSet.has('lavfi'),
+    hasDdagrab: platformFilterAvailable(filterSet, 'ddagrab'),
   };
   capsCache.set(ffmpegPath, caps);
   return caps;
@@ -258,6 +266,12 @@ function detectEncoders(ffmpegPath) {
 
 function encoderLabel(id) {
   return ENCODER_LABELS[id] || ENCODER_LABELS.x264;
+}
+
+/** ddagrab is a Windows-only filter; it is harmless to report it only there. */
+function platformFilterAvailable(filterSet, name) {
+  if (name === 'ddagrab' && process.platform !== 'win32') return false;
+  return filterSet.has(name);
 }
 
 /**
@@ -354,6 +368,7 @@ function buildCaptureArgs({
   resolvedDevices = { mic: null, system: null },
   testSource = null,
   bufferDir,
+  method = null,
   env = process.env,
 }) {
   if (!bufferDir) throw new Error('bufferDir is required');
@@ -361,20 +376,54 @@ function buildCaptureArgs({
   const fps = Number(settings.fps) === 30 ? 30 : 60;
   const quality = QUALITY_PROFILES[settings.quality] ? settings.quality : 'high';
   const wantsCursor = settings.cursor !== false;
+  const capture = settings.capture || {};
+  const captureMode = capture.mode === 'window' ? 'window' : 'screen';
   const advancedInputs = [];
 
+  let videoMethod = method;
+  if (!videoMethod) {
+    if (testSource) videoMethod = 'test';
+    else if (platform === 'win32') videoMethod = captureMode === 'window' ? 'gdigrab-window' : 'gdigrab';
+    else if (platform === 'darwin') videoMethod = 'avfoundation';
+    else videoMethod = 'x11grab';
+  }
+  if (platform !== 'win32' && (videoMethod === 'ddagrab' || videoMethod === 'gdigrab-window' || videoMethod === 'gdigrab')) {
+    videoMethod = platform === 'darwin' ? 'avfoundation' : 'x11grab';
+  }
+
   const inputs = []; // { kind: 'video'|'mic'|'system', args: string[] }
-  const threadQueue = testSource ? [] : ['-thread_queue_size', '1024'];
+  const threadQueue = testSource ? [] : ['-thread_queue_size', '512'];
 
   // ---- Video input ----
   if (testSource) {
     const expr = testSource.video || 'testsrc2=size=1280x720:rate=30';
     inputs.push({ kind: 'video', args: ['-re', '-f', 'lavfi', '-i', expr] });
-  } else if (platform === 'win32') {
+  } else if (platform === 'win32' && videoMethod === 'ddagrab') {
+    // Desktop Duplication: fast GPU screen grab of the primary display.
     inputs.push({
       kind: 'video',
-      args: [...threadQueue, '-f', 'gdigrab', '-framerate', String(fps), '-draw_mouse', wantsCursor ? '1' : '0', '-i', 'desktop'],
+      args: [
+        '-init_hw_device', 'd3d11va',
+        ...threadQueue, '-f', 'lavfi',
+        '-i', `ddagrab=output_idx=0:framerate=${fps}:draw_mouse=${wantsCursor ? '1' : '0'}`,
+      ],
     });
+  } else if (platform === 'win32' && videoMethod === 'gdigrab-window') {
+    const title = String(capture.windowTitle || '').trim();
+    if (!title) throw new Error('Pick a window to capture first, or switch the capture source to Screen.');
+    inputs.push({
+      kind: 'video',
+      args: [...threadQueue, '-f', 'gdigrab', '-framerate', String(fps), '-draw_mouse', wantsCursor ? '1' : '0', '-i', `title=${title}`],
+    });
+  } else if (platform === 'win32') {
+    // GDI grab of one screen region (or the whole desktop when the size is unknown).
+    const videoArgs = [...threadQueue, '-f', 'gdigrab', '-framerate', String(fps), '-draw_mouse', wantsCursor ? '1' : '0'];
+    if (display && display.width && display.height) {
+      videoArgs.push('-offset_x', String(Math.round(display.x || 0)), '-offset_y', String(Math.round(display.y || 0)));
+      videoArgs.push('-video_size', `${Math.round(display.width)}x${Math.round(display.height)}`);
+    }
+    videoArgs.push('-i', 'desktop');
+    inputs.push({ kind: 'video', args: videoArgs });
   } else if (platform === 'darwin') {
     const screenIndex = display && display.screenIndex != null ? display.screenIndex : 1;
     inputs.push({
@@ -392,9 +441,11 @@ function buildCaptureArgs({
     }
     const videoArgs = [...threadQueue, '-f', 'x11grab', '-framerate', String(fps), '-draw_mouse', wantsCursor ? '1' : '0'];
     if (display && display.width && display.height) {
-      videoArgs.push('-video_size', `${display.width}x${display.height}`);
+      videoArgs.push('-video_size', `${Math.round(display.width)}x${Math.round(display.height)}`);
     }
-    videoArgs.push('-i', `${displayName}+0,0`);
+    const x = display && Number.isFinite(Number(display.x)) ? Math.round(display.x) : 0;
+    const y = display && Number.isFinite(Number(display.y)) ? Math.round(display.y) : 0;
+    videoArgs.push('-i', `${displayName}+${x},${y}`);
     inputs.push({ kind: 'video', args: videoArgs });
   }
 
@@ -417,7 +468,8 @@ function buildCaptureArgs({
       if (!id) continue;
       let args;
       if (platform === 'win32') {
-        args = ['-thread_queue_size', '512', '-f', 'dshow', '-i', `audio=${id}`];
+        // A small device buffer (50 ms instead of the 500 ms default) keeps audio in step with video.
+        args = ['-thread_queue_size', '512', '-f', 'dshow', '-audio_buffer_size', '50', '-rtbufsize', '16M', '-i', `audio=${id}`];
       } else if (platform === 'darwin') {
         args = ['-thread_queue_size', '512', '-f', 'avfoundation', '-i', `:${id}`];
       } else {
@@ -432,7 +484,11 @@ function buildCaptureArgs({
   const filters = [];
   const sizeFilter = RESOLUTION_FILTERS[settings.resolution] || null;
   const vfParts = [];
+  if (videoMethod === 'ddagrab') vfParts.push('hwdownload', 'format=bgra');
   if (sizeFilter) vfParts.push(sizeFilter);
+  if (videoMethod === 'ddagrab' && resolvedEncoder !== 'vaapi') {
+    vfParts.push(resolvedEncoder === 'qsv' || resolvedEncoder === 'amf' ? 'format=nv12' : 'format=yuv420p');
+  }
   if (resolvedEncoder === 'vaapi') vfParts.push('format=nv12', 'hwupload');
   const vf = vfParts.length ? vfParts.join(',') : null;
 
@@ -481,6 +537,8 @@ function buildCaptureArgs({
 
   const listPath = path.join(bufferDir, 'segments.m3u8');
   const outPattern = path.join(bufferDir, 'seg_%06d.ts');
+  // Keep the playlist short: it only needs enough entries for the longest clip.
+  const listSize = Math.max(40, Math.round(Number(settings.clipLength) || 30) + 20);
   args.push(
     '-f', 'segment',
     '-segment_time', '1',
@@ -489,6 +547,7 @@ function buildCaptureArgs({
     '-segment_list', listPath,
     '-segment_list_type', 'm3u8',
     '-segment_list_flags', '+live',
+    '-segment_list_size', String(listSize),
     outPattern
   );
 
@@ -502,7 +561,36 @@ function buildCaptureArgs({
     encoder: resolvedEncoder,
     fps,
     quality,
+    method: videoMethod,
+    listSize,
   };
+}
+
+/**
+ * List the ways to start a capture, best first. The engine tries each one and
+ * stops at the first that runs, so the app still works when a fast path is not
+ * available on this PC.
+ */
+function planCaptureAttempts({ platform = process.platform, mode = 'screen', displayPrimary = true, hasDdagrab = false, encoder = 'x264' } = {}) {
+  const methods = [];
+  if (platform === 'win32') {
+    if (mode !== 'window' && hasDdagrab && displayPrimary) methods.push('ddagrab');
+    methods.push(mode === 'window' ? 'gdigrab-window' : 'gdigrab');
+  } else if (platform === 'darwin') {
+    methods.push('avfoundation');
+  } else {
+    methods.push('x11grab');
+  }
+  const attempts = [];
+  const best = methods[0];
+  for (const method of methods) {
+    attempts.push({ method, encoder, encoderFallback: false, methodFallback: method !== best });
+  }
+  if (encoder !== 'x264') {
+    const last = methods[methods.length - 1];
+    attempts.push({ method: last, encoder: 'x264', encoderFallback: true, methodFallback: last !== best });
+  }
+  return attempts;
 }
 
 // ---------------------------------------------------------------------------
@@ -668,6 +756,7 @@ module.exports = {
   encoderLabel,
   buildEncoderArgs,
   buildCaptureArgs,
+  planCaptureAttempts,
   listDevices,
   pickDevice,
   parseDshowDevices,

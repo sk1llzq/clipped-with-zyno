@@ -8,6 +8,7 @@ const FPS_VALUES = [30, 60];
 const QUALITIES = ['standard', 'high', 'ultra'];
 const RESOLUTIONS = ['source', '1080p', '720p'];
 const ENCODERS = ['auto', 'x264', 'nvenc', 'qsv', 'amf', 'videotoolbox', 'vaapi'];
+const CAPTURE_MODES = ['screen', 'window'];
 
 function defaultSettings(videosDir) {
   return {
@@ -21,7 +22,10 @@ function defaultSettings(videosDir) {
     systemAudio: { enabled: true, device: 'auto', volume: 100 },
     storageDir: path.join(videosDir || '', 'Zyno'),
     hotkey: 'F8',
-    preview: { enabled: true, sourceId: null },
+    // What the buffer records: a whole screen, or one window (Windows only).
+    capture: { mode: 'screen', screenId: 'primary', windowTitle: '', windowApp: '' },
+    // The live preview adds work while you play, so it starts off.
+    preview: { enabled: false },
     closeToTray: true,
   };
 }
@@ -90,9 +94,19 @@ function normalizeSettings(raw, defaults) {
 
   if (typeof input.hotkey === 'string' && isValidHotkey(input.hotkey)) out.hotkey = input.hotkey;
 
+  if (isPlainObject(input.capture)) {
+    if (CAPTURE_MODES.includes(input.capture.mode)) out.capture.mode = input.capture.mode;
+    if (typeof input.capture.screenId === 'string' && input.capture.screenId.trim()) {
+      out.capture.screenId = input.capture.screenId.trim().slice(0, 120);
+    }
+    if (typeof input.capture.windowTitle === 'string') out.capture.windowTitle = input.capture.windowTitle.slice(0, 400);
+    if (typeof input.capture.windowApp === 'string') out.capture.windowApp = input.capture.windowApp.slice(0, 120);
+  }
+  // A window target with no window picked behaves like screen capture.
+  if (out.capture.mode === 'window' && !out.capture.windowTitle) out.capture.mode = 'screen';
+
   if (isPlainObject(input.preview)) {
     if (typeof input.preview.enabled === 'boolean') out.preview.enabled = input.preview.enabled;
-    if (typeof input.preview.sourceId === 'string' || input.preview.sourceId === null) out.preview.sourceId = input.preview.sourceId;
   }
 
   return out;
@@ -111,6 +125,7 @@ function defaultSettingsFrom(defaults) {
     systemAudio: { ...d.systemAudio },
     storageDir: d.storageDir,
     hotkey: d.hotkey,
+    capture: { ...d.capture },
     preview: { ...d.preview },
     closeToTray: d.closeToTray,
   };
@@ -139,6 +154,7 @@ module.exports = {
   QUALITIES,
   RESOLUTIONS,
   ENCODERS,
+  CAPTURE_MODES,
   defaultSettings,
   normalizeSettings,
   deepMerge,

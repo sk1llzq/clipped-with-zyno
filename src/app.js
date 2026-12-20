@@ -15,8 +15,8 @@ const ENCODER_LABELS = {
 };
 
 const PREVIEW_COPY = {
-  off: { icon: 'monitor-off', title: 'Preview is off', text: 'Turn it on to see your screen before you clip.', btn: 'Enable preview' },
-  loading: { icon: 'monitor', title: 'Starting preview…', text: 'Reading your screen. Preview is for your eyes only and is never added to clips.', btn: null },
+  off: { icon: 'monitor-off', title: 'Preview is off', text: 'Turn it on to see what Zyno captures before you clip.', btn: 'Enable preview' },
+  loading: { icon: 'monitor', title: 'Starting preview…', text: 'Reading your capture source. Preview is for your eyes only and is never added to clips.', btn: null },
   error: { icon: 'alert', title: 'Preview unavailable', text: '', btn: 'Try again' },
 };
 
@@ -28,6 +28,7 @@ const state = {
   status: null,
   clips: [],
   devices: { microphones: [], systemAudio: [], warning: null, pulseUnavailable: false },
+  sources: { screens: [], windows: [], windowsError: null },
   systemInfo: null,
   hotkeyOk: true,
   hotkeyError: null,
@@ -43,12 +44,11 @@ const state = {
   preview: {
     enabled: false,
     mode: 'off',
+    source: 'live',
     running: false,
     busy: false,
     timer: null,
     token: 0,
-    sources: [],
-    sourceId: null,
     lastError: '',
   },
 };
@@ -72,10 +72,84 @@ function normalizeDevices(devices) {
   };
 }
 
+function normalizeSources(sources) {
+  const s = sources || {};
+  return {
+    screens: Array.isArray(s.screens) ? s.screens : [],
+    windows: Array.isArray(s.windows) ? s.windows : [],
+    windowsError: s.windowsError || null,
+  };
+}
+
+/** Current capture target from settings, with safe defaults. */
+function captureSettings() {
+  const c = (state.settings && state.settings.capture) || {};
+  return {
+    mode: c.mode === 'window' ? 'window' : 'screen',
+    screenId: c.screenId || 'primary',
+    windowTitle: c.windowTitle || '',
+    windowApp: c.windowApp || '',
+  };
+}
+
+function currentScreen() {
+  const cap = captureSettings();
+  const screens = state.sources.screens || [];
+  if (cap.screenId && cap.screenId !== 'primary') {
+    const hit = screens.find((s) => String(s.id) === String(cap.screenId));
+    if (hit) return hit;
+  }
+  return screens.find((s) => s.primary) || screens[0] || null;
+}
+
+function currentWindow() {
+  const cap = captureSettings();
+  const windows = state.sources.windows || [];
+  const hit = windows.find((w) => w.title === cap.windowTitle);
+  if (hit) return hit;
+  return cap.windowTitle ? { title: cap.windowTitle, app: cap.windowApp || 'Window' } : null;
+}
+
+/** Short label for the capture target, for example "SCREEN · DISPLAY 1". */
+function sourceLabel() {
+  const cap = captureSettings();
+  if (cap.mode === 'window') {
+    const w = currentWindow();
+    if (!w) return 'WINDOW · NONE';
+    return `WINDOW · ${truncate(w.app || w.title, 22).toUpperCase()}`;
+  }
+  const s = currentScreen();
+  if (!s) return 'SCREEN';
+  const name = String(s.name || 'Display').replace(/\s*·\s*Primary/i, '');
+  return `SCREEN · ${name.toUpperCase()}`;
+}
+
+/** Small stable hex tag for the current buffer session (visual flavor only). */
+function shortHash(input) {
+  let h = 0x811c9dc5;
+  const text = String(input ?? '');
+  for (let i = 0; i < text.length; i += 1) {
+    h ^= text.charCodeAt(i);
+    h = Math.imul(h, 0x01000193) >>> 0;
+  }
+  return h.toString(16).padStart(8, '0');
+}
+
+function sessionHash() {
+  const st = state.status || {};
+  if (st.state !== 'buffering' || !st.startedAt) return null;
+  return shortHash(`${st.startedAt}|${st.method || ''}|${st.encoder || ''}|${sourceLabel()}`).slice(0, 6);
+}
+
+function encoderShort(id) {
+  if (!id || id === 'auto') return 'AUTO';
+  return String(id).toUpperCase();
+}
+
 function fallbackSystemInfo() {
   return {
     platform: state.bridge && state.bridge.platform ? state.bridge.platform : 'win32',
-    appVersion: '1.0.0',
+    appVersion: '1.1.0',
     ffmpegOk: true,
     ffmpegVersion: '',
     ffmpegError: null,
@@ -363,7 +437,7 @@ function syncTechInfo() {
   const info = si.encoders || {};
   const enc = (info.available && info.available.length ? info.available.map((e) => ENCODER_LABELS[e] || e).join(', ') : 'CPU x264 only');
   const ff = si.ffmpegVersion ? `FFmpeg ${String(si.ffmpegVersion).split(' ')[0]}` : 'FFmpeg';
-  $('#techInfo').textContent = `Zyno ${si.appVersion || '1.0.0'} · ${ff} · Hardware encoders: ${enc}`;
+  $('#techInfo').textContent = `Zyno ${si.appVersion || '1.1.0'} · ${ff} · Hardware encoders: ${enc}`;
   const banner = $('#ffmpegBanner');
   if (si.ffmpegOk === false) {
     banner.hidden = false;
@@ -373,9 +447,133 @@ function syncTechInfo() {
   }
 }
 
+function syncCaptureSourceForm() {
+  if (!state.settings) return;
+  const cap = captureSettings();
+  const canWindow = platform() === 'win32';
+  const seg = $('#captureModeSeg');
+  if (seg) {
+    setSegmented(seg, 'mode', cap.mode);
+    for (const btn of $$('button', seg)) {
+      if (btn.dataset.mode === 'window') {
+        btn.disabled = !canWindow;
+        btn.title = canWindow ? 'Record one window only' : 'Window capture works on Windows only';
+      }
+    }
+  }
+  const aside = $('#captureSourceAside');
+  if (aside) aside.textContent = cap.mode === 'window' ? 'Window' : 'Screen';
+  const sel = $('#captureSourceSelect');
+  if (!sel) return;
+  const note = $('#captureSourceNote');
+  const screens = state.sources.screens || [];
+  const windows = state.sources.windows || [];
+  const options = [];
+  let value = '';
+
+  if (cap.mode === 'window' && canWindow) {
+    for (const w of windows) options.push({ value: w.title, label: truncate(`${w.app} — ${w.title}`, 60) });
+    value = cap.windowTitle;
+    if (value && !windows.some((w) => w.title === value)) {
+      options.push({ value, label: `${truncate(value, 46)} (not found)` });
+    }
+    if (!options.length) {
+      options.push({ value: '', label: state.sources.windowsError ? 'Could not list windows — press Refresh' : 'No windows found — press Refresh' });
+    }
+    if (note) {
+      const ready = options.some((o) => o.value);
+      note.className = ready ? 'field-note' : 'field-note is-warn';
+      note.textContent = ready
+        ? 'Records only this window. Keep it open and not minimized while the buffer runs.'
+        : 'Open the game or app you want to record, then press Refresh.';
+    }
+  } else {
+    for (const s of screens) {
+      const dims = s.width && s.height ? ` (${s.width}×${s.height})` : '';
+      options.push({ value: String(s.id), label: truncate(`${s.name || 'Display'}${dims}`, 60) });
+    }
+    if (!options.length) options.push({ value: 'primary', label: 'Primary display' });
+    const cur = currentScreen();
+    value = cur ? String(cur.id) : options[0].value;
+    if (cap.screenId && cap.screenId !== 'primary' && !screens.some((s) => String(s.id) === String(cap.screenId))) {
+      options.push({ value: String(cap.screenId), label: `${truncate(cap.screenId, 22)} (not connected)` });
+      value = String(cap.screenId);
+    }
+    if (note) {
+      note.className = 'field-note';
+      note.textContent = canWindow
+        ? 'Records this whole screen. Pick Window to record one app only.'
+        : 'Records this whole screen.';
+    }
+  }
+
+  sel.innerHTML = options.map((o) => `<option value="${esc(o.value)}">${esc(o.label)}</option>`).join('');
+  sel.value = value;
+  sel.disabled = !options.some((o) => o.value);
+}
+
+async function refreshSources({ silent = false } = {}) {
+  const btn = $('#refreshSourcesBtn');
+  if (btn) btn.classList.add('is-spinning');
+  try {
+    const res = await state.bridge.listSources();
+    if (res && res.sources) {
+      state.sources = normalizeSources(res.sources);
+    } else if (res && res.error && !silent) {
+      showToast({ kind: 'warning', title: 'Could not refresh sources', message: res.error });
+    }
+  } catch (err) {
+    if (!silent) showToast({ kind: 'warning', title: 'Could not refresh sources', message: String((err && err.message) || err) });
+  } finally {
+    if (btn) setTimeout(() => btn.classList.remove('is-spinning'), 300);
+    syncCaptureSourceForm();
+    updateChrome();
+  }
+  return state.sources;
+}
+
+async function setCaptureMode(mode) {
+  if (mode !== 'screen' && mode !== 'window') return;
+  const cap = captureSettings();
+  if (cap.mode === mode) return;
+  if (mode === 'window') {
+    if (platform() !== 'win32') {
+      showToast({ kind: 'info', title: 'Window capture', message: 'Window capture works on Windows only. Pick a screen instead.' });
+      return;
+    }
+    if (!state.sources.windows.length) await refreshSources({ silent: true });
+    if (!state.sources.windows.length) {
+      syncCaptureSourceForm();
+      showToast({
+        kind: 'warning',
+        title: 'No windows found',
+        message: state.sources.windowsError || 'Open the game or app you want to record, then press Refresh and try again.',
+      });
+      return;
+    }
+    const pick = state.sources.windows.find((w) => w.title === cap.windowTitle) || state.sources.windows[0];
+    await applySettings({ capture: { mode: 'window', windowTitle: pick.title, windowApp: pick.app } });
+  } else {
+    await applySettings({ capture: { mode: 'screen' } });
+  }
+  updateChrome();
+}
+
+async function setCaptureSource(value) {
+  const cap = captureSettings();
+  if (cap.mode === 'window') {
+    const win = (state.sources.windows || []).find((w) => w.title === value);
+    await applySettings({ capture: { windowTitle: value, windowApp: win ? win.app : '' } });
+  } else {
+    await applySettings({ capture: { screenId: value || 'primary' } });
+  }
+  updateChrome();
+}
+
 function syncSettingsForm() {
   if (!state.settings) return;
   const s = state.settings;
+  syncCaptureSourceForm();
   $('#storagePath').textContent = s.storageDir;
   $('#storagePath').title = s.storageDir;
   setSegmented($('#setClipLengthSeg'), 'seconds', s.clipLength);
@@ -435,8 +633,11 @@ function updateStageTag() {
   const stage = $('#stage');
   stage.classList.toggle('has-preview', mode === 'live');
   stage.classList.toggle('is-error', mode === 'error');
-  $('#stageTagText').textContent =
-    mode === 'live' ? 'LIVE PREVIEW' : mode === 'error' ? 'PREVIEW ERROR' : mode === 'loading' ? 'STARTING PREVIEW' : 'PREVIEW OFF';
+  let text = 'PREVIEW OFF';
+  if (mode === 'live') text = state.preview.source === 'buffer' ? 'BUFFER PREVIEW' : 'LIVE PREVIEW';
+  else if (mode === 'error') text = 'PREVIEW ERROR';
+  else if (mode === 'loading') text = 'STARTING PREVIEW';
+  $('#stageTagText').textContent = text;
   $('#simChip').hidden = !(state.demo && mode === 'live');
 }
 
@@ -508,6 +709,22 @@ function updateChrome() {
   $('#tbPage').textContent = state.view === 'settings' ? 'Settings' : 'Clips';
   $('#navClipCount').textContent = String(state.clips.length);
   $('#clipCountLabel').textContent = `${state.clips.length} clip${state.clips.length === 1 ? '' : 's'} saved`;
+
+  // Terminal ticker + capture target chip
+  const encText = encoderShort(st.encoder || s.encoder);
+  $('#tbFps').textContent = String(s.fps);
+  $('#tbEnc').textContent = encText;
+  $('#tbClips').textContent = String(state.clips.length);
+  $('#controlEnc').textContent = encText;
+  const cap = captureSettings();
+  const aside = $('#captureSourceAside');
+  if (aside) aside.textContent = cap.mode === 'window' ? 'Window' : 'Screen';
+  $('#stageTargetText').textContent = sourceLabel();
+  setIcon($('#stageTargetIcon'), cap.mode === 'window' ? 'window' : 'monitor');
+  const hash = sessionHash();
+  const hashText = hash ? `0x${hash}` : '0x000000';
+  $('#sideHash').textContent = hashText;
+  $('#stageHash').textContent = hashText;
 
   // Sidebar status card
   const side = $('#sideStatus');
@@ -590,12 +807,15 @@ function clipCardHtml(clip) {
   const res = fmt.formatResolution(clip.width, clip.height);
   const meta = [dur, fmt.formatBytes(clip.size), res].filter(Boolean).join(' · ');
   const id = esc(clip.id);
+  const hex = String(clip.id || '').replace(/[^a-f0-9]/gi, '').toLowerCase();
+  const hashTag = `0x${(hex.length >= 6 ? hex : shortHash(clip.id)).slice(0, 6)}`;
   const thumb = clip.thumbUrl
     ? `<img src="${esc(clip.thumbUrl)}" alt="" loading="lazy">`
     : `<span class="icon">${icon('film', 30)}</span>`;
   return `<article class="clip-card" data-id="${id}">
     <button type="button" class="clip-thumb${clip.thumbUrl ? '' : ' noimg'}" data-action="play" data-id="${id}" aria-label="Play ${esc(title)}" title="${esc(clip.name || title)}">
       ${thumb}
+      <span class="clip-hash">${esc(hashTag)}</span>
       <span class="clip-dur">${esc(dur)}</span>
       <span class="clip-play">${icon('play', 18)}</span>
     </button>
@@ -793,86 +1013,78 @@ function setPreviewMode(mode) {
   const copy = PREVIEW_COPY[mode] || PREVIEW_COPY.off;
   setIcon($('#phIcon .icon'), copy.icon);
   $('#phTitle').textContent = copy.title;
-  $('#phText').textContent = mode === 'error' ? p.lastError || 'Could not read your screen.' : copy.text;
+  $('#phText').textContent = mode === 'error' ? p.lastError || 'Could not read your capture source.' : copy.text;
   const btn = $('#phBtn');
   btn.hidden = !copy.btn;
   if (copy.btn) btn.textContent = copy.btn;
   updateStageTag();
 }
 
-function populatePreviewSources() {
-  const sel = $('#previewSourceSelect');
-  const sources = state.preview.sources;
-  if (!sources.length) {
-    sel.hidden = true;
-    sel.innerHTML = '';
-    return;
-  }
-  sel.innerHTML = sources.map((s) => `<option value="${esc(s.id)}">${esc(truncate(s.name || 'Screen', 26))}</option>`).join('');
-  sel.value = state.preview.sourceId;
-  sel.hidden = sources.length < 2;
+function previewDelay() {
+  const st = (state.status && state.status.state) || 'idle';
+  // While buffering a new frame comes from the buffer about once a second.
+  if (st === 'buffering' || st === 'starting') return 900;
+  return captureSettings().mode === 'window' ? 700 : 420;
+}
+
+function schedulePreview(delay) {
+  const p = state.preview;
+  if (!p.running) return;
+  if (p.timer) clearTimeout(p.timer);
+  const token = p.token;
+  p.timer = setTimeout(() => {
+    if (token !== p.token) return;
+    pollPreview();
+  }, delay);
 }
 
 async function startPreview() {
   const p = state.preview;
   if (p.running) return;
   p.token += 1;
-  const token = p.token;
   p.running = true;
   p.enabled = true;
+  p.busy = false;
   p.lastError = '';
   setPreviewMode('loading');
-  try {
-    const res = await state.bridge.listPreviewSources();
-    if (token !== p.token) return;
-    if (!res || !res.ok) throw new Error((res && res.error) || 'Could not list screens.');
-    p.sources = res.sources || [];
-    if (!p.sources.length) {
-      throw new Error('No screen was found. On macOS, allow screen recording for Zyno in System Settings, then try again.');
-    }
-    const wanted = (state.settings.preview && state.settings.preview.sourceId) || p.sourceId;
-    p.sourceId = p.sources.some((s) => s.id === wanted) ? wanted : p.sources[0].id;
-    populatePreviewSources();
-    p.busy = false;
-    if (p.timer) clearInterval(p.timer);
-    p.timer = setInterval(pollPreview, 130);
-    pollPreview();
-  } catch (err) {
-    if (token !== p.token) return;
-    p.running = false;
-    p.lastError = (err && err.message) || 'Preview failed.';
-    setPreviewMode('error');
-  }
+  schedulePreview(30);
 }
 
 async function pollPreview() {
   const p = state.preview;
   if (!p.running || p.busy) return;
-  if (document.hidden) return;
+  if (document.hidden) {
+    schedulePreview(400);
+    return;
+  }
   p.busy = true;
   const token = p.token;
   try {
-    const frame = await state.bridge.getPreviewFrame(p.sourceId);
+    const frame = await state.bridge.getPreviewFrame();
     if (token !== p.token || !p.running) return;
-    if (!frame || !frame.ok || !frame.dataUrl) throw new Error((frame && frame.error) || 'The screen preview is empty.');
+    if (!frame || !frame.ok || !frame.dataUrl) throw new Error((frame && frame.error) || 'The preview frame is empty.');
     p.lastError = '';
+    p.source = frame.source || 'live';
     const img = $('#previewImg');
     if (p.mode !== 'live') {
-      p.mode = 'live';
       img.hidden = false;
-      updateStageTag();
+      p.mode = 'live';
     }
     img.src = frame.dataUrl;
+    updateStageTag();
   } catch (err) {
     if (token !== p.token) return;
     p.lastError = (err && err.message) || 'Preview failed.';
     p.running = false;
-    if (p.timer) clearInterval(p.timer);
+    p.enabled = false;
+    if (p.timer) clearTimeout(p.timer);
     p.timer = null;
     setPreviewMode('error');
+    return;
   } finally {
     p.busy = false;
   }
+  if (token === p.token && p.running) schedulePreview(previewDelay());
 }
 
 function stopPreview() {
@@ -881,7 +1093,7 @@ function stopPreview() {
   p.running = false;
   p.busy = false;
   p.enabled = false;
-  if (p.timer) clearInterval(p.timer);
+  if (p.timer) clearTimeout(p.timer);
   p.timer = null;
   setPreviewMode('off');
 }
@@ -900,14 +1112,6 @@ function togglePreview(on) {
       if (res && res.ok && res.settings) state.settings = res.settings;
     })
     .catch(() => {});
-}
-
-function changePreviewSource(id) {
-  const p = state.preview;
-  p.sourceId = id;
-  if (state.settings.preview) state.settings.preview.sourceId = id;
-  state.bridge.updateSettings({ preview: { sourceId: id } }).catch(() => {});
-  pollPreview();
 }
 
 // ---------------------------------------------------------------------------
@@ -1085,6 +1289,14 @@ function handleEvent(ev) {
       if (ev.settings) state.settings = ev.settings;
       updateChrome();
       syncSettingsForm();
+      if (state.preview.running) pollPreview();
+      break;
+    }
+    case 'sources': {
+      state.sources = normalizeSources(ev.sources);
+      syncCaptureSourceForm();
+      updateChrome();
+      if (state.preview.running) pollPreview();
       break;
     }
     case 'clips': {
@@ -1163,7 +1375,23 @@ function bindEvents() {
     if (state.preview.mode === 'error') startPreview();
     else togglePreview(true);
   });
-  $('#previewSourceSelect').addEventListener('change', (e) => changePreviewSource(e.target.value));
+  $('#captureModeSeg').addEventListener('click', (e) => {
+    const btn = e.target.closest('button[data-mode]');
+    if (btn && !btn.disabled) setCaptureMode(btn.dataset.mode);
+  });
+  $('#captureSourceSelect').addEventListener('change', (e) => setCaptureSource(e.target.value));
+  $('#refreshSourcesBtn').addEventListener('click', async () => {
+    await refreshSources();
+    const cap = captureSettings();
+    if (cap.mode === 'window' && state.sources.windows.length) {
+      const has = state.sources.windows.some((w) => w.title === cap.windowTitle);
+      if (!has) {
+        const w = state.sources.windows[0];
+        await applySettings({ capture: { windowTitle: w.title, windowApp: w.app } });
+      }
+    }
+    updateChrome();
+  });
 
   $('#openFolderBtn').addEventListener('click', openStorageFolder);
   $('#settingsOpenFolderBtn').addEventListener('click', openStorageFolder);
@@ -1302,11 +1530,11 @@ async function init() {
   state.status = boot.status || { state: 'idle', saving: false, startedAt: null, error: null, warnings: [], hotkeyOk: true };
   state.clips = boot.clips || [];
   state.devices = normalizeDevices(boot.devices);
+  state.sources = normalizeSources(boot.sources);
   state.systemInfo = { ...fallbackSystemInfo(), ...(boot.systemInfo || {}) };
   state.systemInfo.encoders = state.systemInfo.encoders || { available: [], preferred: 'x264', labels: {} };
   state.hotkeyOk = boot.hotkeyOk !== false && state.status.hotkeyOk !== false;
   state.hotkeyError = boot.hotkeyError || state.status.hotkeyError || null;
-  state.preview.sourceId = (state.settings.preview && state.settings.preview.sourceId) || null;
 
   document.body.classList.toggle('platform-darwin', platform() === 'darwin');
   if (state.demo) $('#demoBanner').hidden = false;

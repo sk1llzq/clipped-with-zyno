@@ -81,6 +81,13 @@ test('replay buffer records, mixes audio and saves keyframe-clean MP4 clips', { 
     assert.equal(info.width, 640);
     assert.equal(info.height, 360);
 
+    // The live preview grabs one JPEG frame from the newest buffer segment.
+    const frame = await engine.getPreviewFrame();
+    assert.ok(frame && frame.jpeg && frame.jpeg.length > 500, 'preview frame should be a JPEG');
+    assert.equal(frame.jpeg[0], 0xff);
+    assert.equal(frame.jpeg[1], 0xd8);
+    assert.match(frame.name, /^seg_\d+\.ts$/);
+
     // Asking for more than is buffered returns everything available so far.
     const shortClip = await engine.saveClip({ seconds: 30 });
     assert.ok(shortClip.duration >= clip.duration - 0.5, 'second clip should cover at least as much footage');
@@ -88,6 +95,7 @@ test('replay buffer records, mixes audio and saves keyframe-clean MP4 clips', { 
 
     const stopped = await engine.stop();
     assert.equal(stopped.state, 'idle');
+    assert.equal(await engine.getPreviewFrame(), null, 'no preview frames while the buffer is off');
     assert.equal(fs.existsSync(bufferDir), false, 'temporary buffer is removed on stop');
 
     const bank = await scanClips({ ffmpegPath, storageDir: clipsDir, thumbDir });

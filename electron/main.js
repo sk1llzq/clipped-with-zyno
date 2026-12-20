@@ -22,6 +22,7 @@ const {
   saveSettings,
 } = require('./settings');
 const { scanClips, removeClipFiles, isZynoClipName } = require('./clips');
+const { listWindows } = require('./sources');
 
 const APP_NAME = 'Zyno';
 const IS_MAC = process.platform === 'darwin';
@@ -60,6 +61,7 @@ let settings = null;
 let ffmpegPath = '';
 let caps = null;
 let deviceCache = { microphones: [], systemAudio: [] };
+let sourceCache = { screens: [], windows: [], windowsError: null };
 let encoderInfo = { available: [], preferred: 'x264', labels: ENCODER_LABELS };
 let bootReady = null;
 
@@ -107,7 +109,7 @@ function broadcastEvent(type, payload = {}) {
 function getFullStatus() {
   const base = engine
     ? engine.getStatus()
-    : { state: 'idle', saving: false, startedAt: null, error: null, warnings: [], encoder: null, encoderLabel: null };
+    : { state: 'idle', saving: false, startedAt: null, error: null, warnings: [], encoder: null, encoderLabel: null, method: null };
   return { ...base, hotkey: settings ? settings.hotkey : 'F8', hotkeyOk, hotkeyError };
 }
 
@@ -230,6 +232,83 @@ async function refreshClips() {
   return clipsList;
 }
 
+/** Screens (Electron displays) and open windows (Windows) for the capture picker. */
+async function refreshSources() {
+  const screens = [];
+  try {
+    if (process.platform === 'darwin') {
+      // macOS screen capture uses AVFoundation device indexes from FFmpeg.
+      for (const s of deviceCache.screens || []) {
+        screens.push({ id: String(s.id), name: s.label || `Screen ${s.id}`, width: null, height: null, primary: screens.length === 0 });
+      }
+    }
+    if (!screens.length) {
+      const primary = screen.getPrimaryDisplay();
+      const displays = screen.getAllDisplays();
+      displays.forEach((d, i) => {
+        const bounds = d.bounds || { width: d.size.width, height: d.size.height };
+        const scale = Number(d.scaleFactor) || 1;
+        screens.push({
+          id: String(d.id),
+          name: `Display ${i + 1}${d.id === primary.id ? ' · Primary' : ''}`,
+          width: Math.round(bounds.width * scale),
+          height: Math.round(bounds.height * scale),
+          primary: d.id === primary.id,
+        });
+      });
+    }
+  } catch {
+    // the display list is optional; keep what we have
+  }
+  if (!screens.length) screens.push({ id: 'primary', name: 'Primary display', width: null, height: null, primary: true });
+
+  let windows = [];
+  let windowsError = null;
+  if (process.platform === 'win32') {
+    try {
+      const res = listWindows({ excludePid: process.pid });
+      windows = res.windows || [];
+      windowsError = res.error || null;
+    } catch (err) {
+      windowsError = String((err && err.message) || err);
+    }
+  }
+  sourceCache = { screens, windows, windowsError };
+  broadcastEvent('sources', { sources: sourceCache });
+  return sourceCache;
+}
+
+/** What the capture engine needs to know about the chosen screen. */
+function engineDisplayInfo() {
+  const capture = (settings && settings.capture) || {};
+  const wanted = capture.screenId;
+  if (process.platform === 'darwin') {
+    const index = /^\d+$/.test(String(wanted || '')) ? String(wanted) : '1';
+    return { display: process.env.DISPLAY || null, screenIndex: index, primary: true };
+  }
+  try {
+    const displays = screen.getAllDisplays();
+    const primary = screen.getPrimaryDisplay();
+    let chosen = primary;
+    if (wanted && wanted !== 'primary') {
+      chosen = displays.find((d) => String(d.id) === String(wanted)) || primary;
+    }
+    const bounds = chosen.bounds || { x: 0, y: 0, width: chosen.size.width, height: chosen.size.height };
+    const scale = Number(chosen.scaleFactor) || 1;
+    return {
+      id: String(chosen.id),
+      primary: String(chosen.id) === String(primary.id),
+      x: Math.round((bounds.x || 0) * scale),
+      y: Math.round((bounds.y || 0) * scale),
+      width: Math.round((bounds.width || 0) * scale),
+      height: Math.round((bounds.height || 0) * scale),
+      display: process.env.DISPLAY || null,
+    };
+  } catch {
+    return { primary: true, display: process.env.DISPLAY || null };
+  }
+}
+
 async function refreshDevices() {
   try {
     const result = await listDevices(ffmpegPath, process.platform, caps);
@@ -244,6 +323,14 @@ async function refreshDevices() {
     deviceCache = { microphones: [], systemAudio: [], screens: [], warning: err.message || 'Could not list devices.' };
   }
   broadcastEvent('devices', { devices: deviceCache });
+  // macOS screen names come from the AVFoundation device list.
+  if (process.platform === 'darwin') {
+    try {
+      await refreshSources();
+    } catch {
+      // ignore
+    }
+  }
   return deviceCache;
 }
 
@@ -261,7 +348,7 @@ function persistSettings() {
 
 // Clip length is read when a clip is saved, so changing it must not restart the
 // buffer (that would throw away the seconds already recorded).
-const CAPTURE_KEYS = ['fps', 'quality', 'resolution', 'encoder', 'cursor', 'mic', 'systemAudio'];
+const CAPTURE_KEYS = ['fps', 'quality', 'resolution', 'encoder', 'cursor', 'mic', 'systemAudio', 'capture'];
 
 function scheduleCaptureRestart() {
   if (restartTimer) clearTimeout(restartTimer);
@@ -417,7 +504,7 @@ function createWindow() {
     minHeight,
     show: false,
     title: APP_NAME,
-    backgroundColor: '#0b0d0a',
+    backgroundColor: '#05070a',
     icon: iconPath,
     autoHideMenuBar: true,
     webPreferences: {
@@ -434,7 +521,7 @@ function createWindow() {
     windowOptions.trafficLightPosition = { x: 18, y: 13 };
   } else {
     windowOptions.titleBarStyle = 'hidden';
-    windowOptions.titleBarOverlay = { color: '#0b0d0a', symbolColor: '#a6ad9e', height: 40 };
+    windowOptions.titleBarOverlay = { color: '#05070a', symbolColor: '#8b97a8', height: 40 };
   }
 
   win = new BrowserWindow(windowOptions);
@@ -552,6 +639,7 @@ function startWarmUp() {
   if (!bootReady) {
     bootReady = (async () => {
       await Promise.all([refreshDevices(), refreshClips()]);
+      await refreshSources().catch(() => {});
       try {
         encoderInfo = await detectEncoders(ffmpegPath);
       } catch {
@@ -570,6 +658,7 @@ function registerIpc() {
       status: getFullStatus(),
       clips: clipsList.map(withUrls),
       devices: deviceCache,
+      sources: sourceCache,
       systemInfo: buildSystemInfo(),
       hotkeyOk,
       hotkeyError,
@@ -634,43 +723,59 @@ function registerIpc() {
     return { ok: true, devices };
   });
 
-  ipcMain.handle('preview:sources', async () => {
+  ipcMain.handle('sources:list', async () => {
     try {
-      const sources = await desktopCapturer.getSources({
-        types: ['screen'],
-        thumbnailSize: { width: 96, height: 54 },
-        fetchWindowIcons: false,
-      });
-      return {
-        ok: true,
-        sources: sources.map((s) => ({
-          id: s.id,
-          name: s.name || 'Screen',
-          displayId: s.display_id || '',
-        })),
-      };
+      const sources = await refreshSources();
+      return { ok: true, sources };
     } catch (err) {
-      return { ok: false, error: err.message || 'Could not list screens.', sources: [] };
+      return { ok: false, error: err.message || 'Could not list screens and windows.', sources: sourceCache };
     }
   });
 
-  ipcMain.handle('preview:frame', async (_event, sourceId) => {
+  // One preview frame of what Zyno captures. While the buffer runs, the frame
+  // comes from the buffer itself (almost free). Otherwise it is a screen or
+  // window snapshot from Electron.
+  ipcMain.handle('preview:frame', async () => {
     try {
-      const sources = await desktopCapturer.getSources({
-        types: ['screen'],
-        thumbnailSize: { width: 960, height: 540 },
-        fetchWindowIcons: false,
-      });
+      if (engine) {
+        const st = engine.getStatus();
+        if (st.state === 'buffering') {
+          const frame = await engine.getPreviewFrame();
+          if (frame && frame.jpeg) {
+            return { ok: true, source: 'buffer', name: 'Buffer', dataUrl: `data:image/jpeg;base64,${frame.jpeg.toString('base64')}` };
+          }
+        }
+      }
+      const cap = (settings && settings.capture) || {};
+      const windowMode = cap.mode === 'window' && process.platform === 'win32';
+      if (windowMode) {
+        const wanted = String(cap.windowTitle || '');
+        if (!wanted) return { ok: false, error: 'Pick a window first, or switch the capture source to Screen.' };
+        const sources = await desktopCapturer.getSources({ types: ['window'], thumbnailSize: { width: 960, height: 540 }, fetchWindowIcons: false });
+        const src = sources.find((s) => s.name === wanted);
+        if (!src) return { ok: false, error: 'Could not find the window. Keep it open and visible, then try again.' };
+        const jpg = src.thumbnail.toJPEG(72);
+        if (!jpg || !jpg.length) return { ok: false, error: 'The window preview is empty. Keep the window visible and try again.' };
+        return { ok: true, source: 'live', name: src.name || wanted, dataUrl: `data:image/jpeg;base64,${jpg.toString('base64')}` };
+      }
+      const sources = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: 960, height: 540 }, fetchWindowIcons: false });
       if (!sources.length) return { ok: false, error: 'No screen was found for preview.' };
-      const src = sources.find((s) => s.id === sourceId) || sources[0];
+      let src = null;
+      if (cap.screenId && cap.screenId !== 'primary') {
+        src = sources.find((s) => String(s.display_id) === String(cap.screenId)) || null;
+      } else {
+        let primaryId = '';
+        try {
+          primaryId = String(screen.getPrimaryDisplay().id);
+        } catch {
+          primaryId = '';
+        }
+        src = sources.find((s) => String(s.display_id) === primaryId) || null;
+      }
+      if (!src) src = sources[0];
       const jpg = src.thumbnail.toJPEG(72);
       if (!jpg || !jpg.length) return { ok: false, error: 'The screen preview is empty. Check screen recording permission.' };
-      return {
-        ok: true,
-        id: src.id,
-        name: src.name || 'Screen',
-        dataUrl: `data:image/jpeg;base64,${jpg.toString('base64')}`,
-      };
+      return { ok: true, source: 'live', name: src.name || 'Screen', dataUrl: `data:image/jpeg;base64,${jpg.toString('base64')}` };
     } catch (err) {
       return { ok: false, error: err.message || 'Could not read the screen for preview.' };
     }
@@ -741,20 +846,7 @@ async function boot() {
     getSettings: () => settings,
     bufferDir,
     thumbDir,
-    display: () => {
-      try {
-        const d = screen.getPrimaryDisplay();
-        const size = d.size || {};
-        const scale = Number(d.scaleFactor) || 1;
-        return {
-          width: Math.round((size.width || 0) * scale),
-          height: Math.round((size.height || 0) * scale),
-          display: process.env.DISPLAY || null,
-        };
-      } catch {
-        return { display: process.env.DISPLAY || null };
-      }
-    },
+    display: () => engineDisplayInfo(),
   });
 
   engine.on('status', (status) => {
@@ -786,6 +878,18 @@ async function boot() {
 
   createWindow();
   createTray();
+
+  // Keep the screen list fresh when monitors are plugged in or rearranged.
+  try {
+    const onDisplayChange = () => {
+      refreshSources().catch(() => {});
+    };
+    screen.on('display-added', onDisplayChange);
+    screen.on('display-removed', onDisplayChange);
+    screen.on('display-metrics-changed', onDisplayChange);
+  } catch {
+    // display events are optional
+  }
 
   // Warm caches in the background. Device listing and encoder probing run once.
   startWarmUp()
