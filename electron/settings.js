@@ -108,6 +108,10 @@ function normalizeSettings(raw, defaults) {
   if (isPlainObject(input.preview)) {
     if (typeof input.preview.enabled === 'boolean') out.preview.enabled = input.preview.enabled;
   }
+  // Settings files from 1.0.x have no capture section and had the preview on
+  // by default. The preview now starts off so the game stays smooth after an
+  // update; the user can turn it on again in one click.
+  if (!isPlainObject(input.capture)) out.preview.enabled = false;
 
   return out;
 }

@@ -12,6 +12,7 @@ const {
   buildCaptureArgs,
   buildEncoderArgs,
   planCaptureAttempts,
+  parseFilterList,
   parseDshowDevices,
   parseAvfoundationDevices,
   parsePactlSources,
@@ -21,7 +22,7 @@ const {
 const { normalizeSettings, deepMerge, isValidHotkey, defaultSettings } = require('../electron/settings');
 const { parseM3u8, selectTrailingSegments } = require('../electron/capture');
 const { parseMediaInfo, isZynoClipName, formatFileTimestamp } = require('../electron/clips');
-const { parseWindowList } = require('../electron/sources');
+const { parseWindowList, listWindows } = require('../electron/sources');
 
 const baseSettings = () => ({
   ...defaultSettings('/home/user'),
@@ -88,8 +89,12 @@ test('settings: defaults, merging and clamping', () => {
   assert.equal(noWindow.capture.mode, 'screen');
   const badMode = normalizeSettings({ capture: { mode: 'monitor' } }, defaults);
   assert.equal(badMode.capture.mode, 'screen');
+  // 1.0.x settings files have no capture section and had the preview on.
+  // The preview starts off after the update so the game stays smooth.
   const oldPreview = normalizeSettings({ preview: { enabled: true, sourceId: 'screen:1:0' } }, defaults);
-  assert.deepEqual(oldPreview.preview, { enabled: true }, 'old preview source ids are dropped');
+  assert.deepEqual(oldPreview.preview, { enabled: false }, 'preview starts off for settings from 1.0.x');
+  const fresh = normalizeSettings({ capture: { mode: 'screen' }, preview: { enabled: true } }, defaults);
+  assert.equal(fresh.preview.enabled, true, 'preview can be turned on once capture settings exist');
 
   assert.equal(isValidHotkey('F8'), true);
   assert.equal(isValidHotkey('CommandOrControl+Shift+K'), true);
@@ -225,6 +230,48 @@ test('capture args: Windows Desktop Duplication (ddagrab) downloads frames for s
   });
   const qsvCmd = qsv.args.join(' ');
   assert.match(qsvCmd, /-vf hwdownload,format=bgra,scale=-2:'min\(ih,1080\)':flags=lanczos,format=nv12 -c:v h264_qsv/);
+});
+
+test('capture args: playlist size follows clip length and can be overridden', () => {
+  const build = (clipLength, listSizeOverride) => {
+    const settings = baseSettings();
+    settings.clipLength = clipLength;
+    settings.mic.enabled = false;
+    settings.systemAudio.enabled = false;
+    return buildCaptureArgs({
+      settings,
+      platform: 'linux',
+      display: { display: ':0', width: 1280, height: 720 },
+      resolvedEncoder: 'x264',
+      resolvedDevices: { mic: null, system: null },
+      bufferDir: '/tmp/buf',
+      listSizeOverride,
+    });
+  };
+  const flag = (result) => result.args[result.args.indexOf('-segment_list_size') + 1];
+  assert.equal(flag(build(30)), '50');
+  assert.equal(flag(build(15)), '40', 'playlist never drops below 40 entries');
+  assert.equal(flag(build(120)), '140');
+  assert.equal(flag(build(30, 6)), '6');
+  assert.equal(build(30, 6).listSize, 6);
+});
+
+test('filter list parsing handles old and new FFmpeg flag columns', () => {
+  const sample = [
+    'Filters:',
+    ' ... scale             V->V       Scale the input video size.',
+    ' .. ddagrab            V->V       Grab the Windows desktop.',
+    ' .S zscale             V->V       Apply resizing.',
+    ' TS aap                AA->A      Apply Affine Projection.',
+    ' ... hwdownload        V->V       Download a hardware frame.',
+    ' ... overlay           VV->V      Overlay a video source.',
+  ].join('\n');
+  assert.deepEqual(parseFilterList(sample), ['scale', 'ddagrab', 'zscale', 'aap', 'hwdownload', 'overlay']);
+});
+
+test('window list helper is a safe no-op on non-Windows systems', async () => {
+  if (process.platform === 'win32') return;
+  assert.deepEqual(await listWindows(), { windows: [], error: null });
 });
 
 test('capture attempts: fast path first, then GDI, then CPU x264', () => {

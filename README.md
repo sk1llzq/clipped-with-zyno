@@ -23,8 +23,9 @@ with one key press — no editing, no re-encoding, no waiting.
 - Screen and window picker (Clips screen → **Capture source**), with a refresh button for the window list.
 - Primary-screen capture on Windows now uses Desktop Duplication, which is much lighter than the old GDI grab. Zyno falls back to GDI on its own, and also falls back to CPU x264 if a hardware encoder fails to start.
 - Audio delay fix: DirectShow audio inputs use `-audio_buffer_size 50` (the default is about 500 ms) with a small 16 MB device buffer.
-- The live preview no longer grabs all screens 7 times a second. It starts off, reads frames from the buffer while recording, and uses a slow snapshot when the buffer is off.
-- Buffer playlist is capped and old temp segments are cleaned from disk, so long sessions stay small.
+- The live preview no longer grabs all screens 7 times a second. It starts off (also after updating from 1.0.x), reads frames from the buffer while recording, and uses a slow snapshot when the buffer is off.
+- Buffer playlist is capped and old temp segments are cleaned from disk, so long sessions stay small. Saving a clip stays fast and ends at the moment you press the key, even after the playlist is full.
+- While the buffer runs, the tag next to the encoder shows the capture path: `DXGI` (Desktop Duplication), `GDI`, `GDI WIN` (window), `X11` or `AVF`.
 - New dark crypto-terminal interface: ticker bar, hex tags, block-style panels, restyled demo scene.
 
 ## Download the Windows app (.exe)
@@ -82,7 +83,7 @@ The microphone works on all three systems with no extra tools.
 
 ## Good to know
 
-- **Screen vs window** — **Screen** records one monitor. On Windows the primary screen uses Desktop Duplication (DXGI); other monitors and all **Window** captures use GDI. Window capture follows one window, so keep it open and not minimized.
+- **Screen vs window** — **Screen** records one monitor. On Windows the primary screen uses Desktop Duplication (DXGI); other monitors and all **Window** captures use GDI. Window capture follows one window, so keep it open and not minimized. The window list shows the main window of each open app; if a window is missing, use **Screen**.
 - **Some games show black in window mode** — that happens when a game draws with hardware acceleration and GDI cannot read it. Use **Screen** capture, or set the game to borderless windowed mode.
 - **Fullscreen games** — borderless windowed mode works best. Exclusive fullscreen can hide the cursor or slow down capture on Windows.
 - **If it feels laggy** — use a hardware encoder (Settings → Encoder → Automatic), try 30 FPS, or set Resolution to 1080p or 720p. The Capture source picker helps too: record one window or one monitor instead of everything.
@@ -94,8 +95,8 @@ The microphone works on all three systems with no extra tools.
 
 ## How it works
 
-1. FFmpeg records the chosen screen or window and the audio into 1-second MPEG-TS segments in a temp folder. The playlist only keeps the last `clip length + 20` entries; older segment files are deleted from disk.
-2. **Save clip** takes the trailing segments that cover the clip length and joins them into an MP4 with stream copy (`-c copy -movflags +faststart`). Nothing is re-encoded, so quality is untouched and saving is fast.
+1. FFmpeg records the chosen screen or window and the audio into 1-second MPEG-TS segments in a temp folder. The playlist only keeps the last `clip length + 20` entries (at least 40); older segment files are deleted from disk.
+2. **Save clip** waits for the segment that is recording to finish (it detects the new entry by name, not by playlist length), takes the trailing segments that cover the clip length and joins them into an MP4 with stream copy (`-c copy -movflags +faststart`). Nothing is re-encoded, so quality is untouched and saving is fast.
 3. Audio inputs are resampled to 48 kHz stereo, each one is scaled by its volume, then both are mixed with `amix` and encoded as AAC 192 kb/s.
 4. A thumbnail is read from the new clip without ffprobe, and the clip appears in the library right away.
 5. When a capture does not start, the engine tries the next plan: fast screen capture, then GDI, then CPU x264. It only reports an error when every plan fails.
@@ -131,7 +132,7 @@ electron/          desktop app (main process, preload bridge, capture engine)
   preload.js       safe window.zyno bridge for the page
   capture.js       replay buffer engine (start, fallback, stop, save, preview frame)
   ffmpeg.js        FFmpeg lookup, encoders, capture arguments, device parsing
-  sources.js       window list (PowerShell on Windows) and its parser
+  sources.js       window list (PowerShell on Windows, async) and its parser
   clips.js         clip scanning, media info, thumbnails, helper processes
   settings.js      defaults, validation, save/load
 src/               interface (plain HTML, CSS and ES modules)

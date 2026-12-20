@@ -377,13 +377,13 @@ export function createDemoBridge() {
       const warnings = [];
       if (settings.systemAudio.enabled && devices.systemAudio.length === 0) warnings.push('No system audio device was found.');
       if (settings.mic.enabled && devices.microphones.length === 0) warnings.push('No microphone was found.');
-      status = { ...status, state: 'buffering', startedAt: Date.now(), warnings, encoder: 'x264', encoderLabel: 'CPU · x264' };
+      status = { ...status, state: 'buffering', startedAt: Date.now(), warnings, encoder: 'x264', encoderLabel: 'CPU · x264', method: 'test' };
       emit({ type: 'status', status: clone(status) });
       return { ok: true, status: clone(status) };
     },
 
     async stopBuffer() {
-      status = { ...status, state: 'idle', startedAt: null, error: null, warnings: [], saving: false, encoder: null, encoderLabel: null };
+      status = { ...status, state: 'idle', startedAt: null, error: null, warnings: [], saving: false, encoder: null, encoderLabel: null, method: null };
       emit({ type: 'status', status: clone(status) });
       return { ok: true, status: clone(status) };
     },

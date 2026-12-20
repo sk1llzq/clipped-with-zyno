@@ -93,6 +93,7 @@ class CaptureEngine extends EventEmitter {
    * @param {object|(() => object)} [opts.display]  {width,height,display,screenIndex}
    * @param {() => Promise<object>} [opts.getDevices]
    * @param {object} [opts.testSource]  {video, mic, system} lavfi sources for tests
+   * @param {number} [opts.listSize]  override the playlist size (tests only)
    */
   constructor(opts) {
     super();
@@ -103,6 +104,7 @@ class CaptureEngine extends EventEmitter {
     this.platform = opts.platform || process.platform;
     this.display = opts.display || null;
     this.testSource = opts.testSource || null;
+    this.listSizeOverride = opts.listSize || null;
     this.caps = getCapabilities(this.ffmpegPath);
     this.getDevicesFn =
       opts.getDevices ||
@@ -115,6 +117,7 @@ class CaptureEngine extends EventEmitter {
     this.saving = false;
     this._encoder = null;
     this._proc = null;
+    this._probe = null; // FFmpeg child that is still proving it can capture
     this._method = null;
     this._stderr = '';
     this._stopping = false;
@@ -170,8 +173,9 @@ class CaptureEngine extends EventEmitter {
       clearInterval(this._cleanupTimer);
       this._cleanupTimer = null;
     }
-    const child = this._proc;
+    const child = this._proc || this._probe;
     this._proc = null;
+    this._probe = null;
     this._method = null;
     this._stopping = true;
     if (child) {
@@ -293,6 +297,7 @@ class CaptureEngine extends EventEmitter {
     let started = null;
     let lastError = '';
     for (const attempt of attempts) {
+      if (this._stopping) break;
       let built;
       try {
         built = buildCaptureArgs({
@@ -304,6 +309,7 @@ class CaptureEngine extends EventEmitter {
           testSource: this.testSource,
           bufferDir: this.bufferDir,
           method: attempt.method,
+          listSizeOverride: this.listSizeOverride,
         });
       } catch (err) {
         const msg = err.message || 'Could not build the capture command.';
@@ -335,10 +341,21 @@ class CaptureEngine extends EventEmitter {
         this._setState('error', { error: msg, warnings, startedAt: null });
         throw new Error(msg);
       }
+      // Track the probing child so killNow() can stop it while it is starting.
+      this._probe = child;
       this._collectStderr(child);
 
       // Wait until FFmpeg fails or the first segment shows up in the playlist.
       const early = await this._waitStartup(child, built.listPath);
+      this._probe = null;
+      if (this._stopping) {
+        try {
+          child.kill('SIGKILL');
+        } catch {
+          // already gone
+        }
+        break;
+      }
       if (!early.exited) {
         started = { child, built, attempt };
         break;
@@ -350,6 +367,13 @@ class CaptureEngine extends EventEmitter {
       } catch {
         // already gone
       }
+    }
+
+    if (this._stopping) {
+      // The app is closing: do not report an error for a capture we stopped.
+      this._method = null;
+      this._probe = null;
+      throw new Error('Capture was stopped.');
     }
 
     if (!started) {
@@ -587,14 +611,16 @@ class CaptureEngine extends EventEmitter {
     let concatList = null;
     try {
       // Wait for the segment that is currently recording to finish, so the
-      // clip ends at the moment the hotkey was pressed.
-      const before = await this._readSegments();
-      const beforeCount = before.length;
+      // clip ends at the moment the hotkey was pressed. Compare the newest
+      // entry by name: once the playlist is full its length never changes.
+      const newestOf = (segs) => (segs.length ? segs[segs.length - 1].name : '');
+      const beforeNewest = newestOf(await this._readSegments());
       const deadline = Date.now() + 3500;
       while (Date.now() < deadline) {
         if (!this._proc) throw new Error('Capture stopped while saving the clip.');
         const now = await this._readSegments();
-        if (now.length > beforeCount) break;
+        const newest = newestOf(now);
+        if (newest && newest !== beforeNewest) break;
         await delay(90);
       }
 

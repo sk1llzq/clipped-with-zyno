@@ -266,7 +266,7 @@ async function refreshSources() {
   let windowsError = null;
   if (process.platform === 'win32') {
     try {
-      const res = listWindows({ excludePid: process.pid });
+      const res = await listWindows({ excludePid: process.pid });
       windows = res.windows || [];
       windowsError = res.error || null;
     } catch (err) {

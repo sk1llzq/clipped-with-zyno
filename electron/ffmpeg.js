@@ -141,6 +141,19 @@ function runSync(bin, args, timeout = 8000) {
   };
 }
 
+/**
+ * Filter names from `ffmpeg -filters` output. Older builds print a 3-letter
+ * flag column (` ... scale V->V`) and newer ones print 2 (` .. scale V->V`).
+ */
+function parseFilterList(text) {
+  const names = [];
+  for (const line of String(text || '').split(/\r?\n/)) {
+    const m = /^\s*[.TSCB]{2,4}\s+(\S+)\s+[VASN|]{1,4}->/.exec(line);
+    if (m) names.push(m[1]);
+  }
+  return names;
+}
+
 /** Read version, encoders and input devices from an FFmpeg binary. Cached. */
 function getCapabilities(ffmpegPath) {
   if (capsCache.has(ffmpegPath)) return capsCache.get(ffmpegPath);
@@ -186,11 +199,7 @@ function getCapabilities(ffmpegPath) {
 
   const encoderSet = new Set(encoders);
   const deviceSet = new Set(devices);
-  const filterSet = new Set();
-  for (const line of (filterRun.stdout + '\n' + filterRun.stderr).split(/\r?\n/)) {
-    const m = /^\s*[.TSC]{3}\s+(\S+)\s+/.exec(line);
-    if (m) filterSet.add(m[1]);
-  }
+  const filterSet = new Set(parseFilterList(filterRun.stdout + '\n' + filterRun.stderr));
   const preferredPlatform = process.platform === 'win32' || process.platform === 'darwin' || process.platform === 'linux' ? process.platform : 'linux';
   const compiledHardware = (HARDWARE_CANDIDATES[preferredPlatform] || []).filter((id) => encoderSet.has('h264_' + id));
 
@@ -207,7 +216,7 @@ function getCapabilities(ffmpegPath) {
     hasDshow: deviceSet.has('dshow'),
     hasAvfoundation: deviceSet.has('avfoundation'),
     hasLavfi: deviceSet.has('lavfi'),
-    hasDdagrab: platformFilterAvailable(filterSet, 'ddagrab'),
+    hasDdagrab: filterSet.has('ddagrab'), // Windows-only filter; absent in Linux and macOS builds
   };
   capsCache.set(ffmpegPath, caps);
   return caps;
@@ -266,12 +275,6 @@ function detectEncoders(ffmpegPath) {
 
 function encoderLabel(id) {
   return ENCODER_LABELS[id] || ENCODER_LABELS.x264;
-}
-
-/** ddagrab is a Windows-only filter; it is harmless to report it only there. */
-function platformFilterAvailable(filterSet, name) {
-  if (name === 'ddagrab' && process.platform !== 'win32') return false;
-  return filterSet.has(name);
 }
 
 /**
@@ -369,6 +372,7 @@ function buildCaptureArgs({
   testSource = null,
   bufferDir,
   method = null,
+  listSizeOverride = null,
   env = process.env,
 }) {
   if (!bufferDir) throw new Error('bufferDir is required');
@@ -538,7 +542,10 @@ function buildCaptureArgs({
   const listPath = path.join(bufferDir, 'segments.m3u8');
   const outPattern = path.join(bufferDir, 'seg_%06d.ts');
   // Keep the playlist short: it only needs enough entries for the longest clip.
-  const listSize = Math.max(40, Math.round(Number(settings.clipLength) || 30) + 20);
+  const listSize =
+    Number(listSizeOverride) >= 2
+      ? Math.round(Number(listSizeOverride))
+      : Math.max(40, Math.round(Number(settings.clipLength) || 30) + 20);
   args.push(
     '-f', 'segment',
     '-segment_time', '1',
@@ -757,6 +764,7 @@ module.exports = {
   buildEncoderArgs,
   buildCaptureArgs,
   planCaptureAttempts,
+  parseFilterList,
   listDevices,
   pickDevice,
   parseDshowDevices,

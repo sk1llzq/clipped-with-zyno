@@ -146,6 +146,21 @@ function encoderShort(id) {
   return String(id).toUpperCase();
 }
 
+// Capture path shown next to the encoder while buffering. Handy on Windows to
+// see whether the fast DXGI path or the GDI fallback started.
+const METHOD_LABELS = {
+  ddagrab: 'DXGI',
+  gdigrab: 'GDI',
+  'gdigrab-window': 'GDI WIN',
+  x11grab: 'X11',
+  avfoundation: 'AVF',
+  test: 'TEST',
+};
+
+function methodShort(method) {
+  return METHOD_LABELS[method] || '';
+}
+
 function fallbackSystemInfo() {
   return {
     platform: state.bridge && state.bridge.platform ? state.bridge.platform : 'win32',
@@ -484,7 +499,7 @@ function syncCaptureSourceForm() {
       const ready = options.some((o) => o.value);
       note.className = ready ? 'field-note' : 'field-note is-warn';
       note.textContent = ready
-        ? 'Records only this window. Keep it open and not minimized while the buffer runs.'
+        ? 'Records only this window. Keep it open and visible. If the clip is black, pick Screen instead.'
         : 'Open the game or app you want to record, then press Refresh.';
     }
   } else {
@@ -712,10 +727,11 @@ function updateChrome() {
 
   // Terminal ticker + capture target chip
   const encText = encoderShort(st.encoder || s.encoder);
+  const methodText = buffering ? methodShort(st.method) : '';
   $('#tbFps').textContent = String(s.fps);
   $('#tbEnc').textContent = encText;
   $('#tbClips').textContent = String(state.clips.length);
-  $('#controlEnc').textContent = encText;
+  $('#controlEnc').textContent = methodText ? `${encText} · ${methodText}` : encText;
   const cap = captureSettings();
   const aside = $('#captureSourceAside');
   if (aside) aside.textContent = cap.mode === 'window' ? 'Window' : 'Screen';
@@ -1024,7 +1040,8 @@ function previewDelay() {
   const st = (state.status && state.status.state) || 'idle';
   // While buffering a new frame comes from the buffer about once a second.
   if (st === 'buffering' || st === 'starting') return 900;
-  return captureSettings().mode === 'window' ? 700 : 420;
+  // Idle window preview grabs thumbnails of every window, so it polls slower.
+  return captureSettings().mode === 'window' ? 1100 : 420;
 }
 
 function schedulePreview(delay) {

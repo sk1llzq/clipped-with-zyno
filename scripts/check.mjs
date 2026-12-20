@@ -77,8 +77,20 @@ for (const rel of required) {
   }
 }
 
+// Every element id the page script looks up must exist in the HTML shell.
+const html = fs.readFileSync(path.join(ROOT, 'src/index.html'), 'utf8');
+const appText = fs.readFileSync(path.join(ROOT, 'src/app.js'), 'utf8');
+const htmlIds = new Set([...html.matchAll(/\bid="([^"]+)"/g)].map((m) => m[1]));
+const wantedIds = new Set([...appText.matchAll(/\$\('#([A-Za-z0-9_-]+)/g)].map((m) => m[1]));
+const missingIds = [...wantedIds].filter((id) => !htmlIds.has(id));
+if (missingIds.length) {
+  console.error(`ids used by src/app.js but missing in src/index.html: ${missingIds.join(', ')}`);
+  failed += 1;
+}
+
 if (failed) {
   console.error(`\ncheck failed: ${failed} problem(s)`);
   process.exit(1);
 }
-console.log(`check passed: ${files.length} files, flat design rule OK, assets present.`);
+console.log(`check passed: ${files.length} files, ${wantedIds.size} page ids present, flat design rule OK, assets present.`);
+

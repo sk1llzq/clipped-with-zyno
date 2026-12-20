@@ -113,6 +113,55 @@ test('replay buffer records, mixes audio and saves keyframe-clean MP4 clips', { 
   }
 });
 
+test('save clip stays fast and on time after the buffer playlist is full', { skip: !hasLavfi ? 'FFmpeg lavfi input unavailable' : false, timeout: 60000 }, async () => {
+  const tmp = await fsp.mkdtemp(path.join(os.tmpdir(), 'zyno-test-full-'));
+  const bufferDir = path.join(tmp, 'buffer');
+  const thumbDir = path.join(tmp, 'thumbs');
+  const clipsDir = path.join(tmp, 'clips');
+  const settings = {
+    ...defaultSettings(tmp),
+    clipLength: 30,
+    fps: 30,
+    quality: 'standard',
+    resolution: 'source',
+    encoder: 'x264',
+    mic: { enabled: false, device: 'auto', volume: 100 },
+    systemAudio: { enabled: false, device: 'auto', volume: 100 },
+    storageDir: clipsDir,
+  };
+  const engine = new CaptureEngine({
+    ffmpegPath,
+    getSettings: () => settings,
+    bufferDir,
+    thumbDir,
+    platform: 'linux',
+    testSource: { video: 'testsrc2=size=640x360:rate=30', mic: false, system: false },
+    listSize: 6, // small playlist so the test reaches the full state in a few seconds
+  });
+  try {
+    await engine.start();
+    // Wait until the playlist stops growing (listSize entries).
+    let count = 0;
+    for (let i = 0; i < 80; i += 1) {
+      await new Promise((r) => setTimeout(r, 250));
+      const text = await fsp.readFile(path.join(bufferDir, 'segments.m3u8'), 'utf8').catch(() => '');
+      count = (text.match(/\.ts/g) || []).length;
+      if (count >= 6) break;
+    }
+    assert.equal(count, 6, 'playlist should be full');
+    await new Promise((r) => setTimeout(r, 1400)); // let the newest entry roll over
+
+    const before = Date.now();
+    const clip = await engine.saveClip({ seconds: 3 });
+    const elapsed = Date.now() - before;
+    assert.ok(elapsed < 2500, `save waited ${elapsed} ms; a full playlist must not delay saving`);
+    assert.ok(clip.duration >= 2.4 && clip.duration <= 4.6, `clip should end near the key press, got ${clip.duration}s`);
+  } finally {
+    engine.killNow();
+    await fsp.rm(tmp, { recursive: true, force: true });
+  }
+});
+
 test('engine start reports a clear error when the capture source fails', { skip: !hasLavfi ? 'FFmpeg lavfi input unavailable' : false, timeout: 20000 }, async () => {
   const tmp = await fsp.mkdtemp(path.join(os.tmpdir(), 'zyno-test-bad-'));
   const settings = { ...defaultSettings(tmp), fps: 30, quality: 'standard', encoder: 'x264' };
