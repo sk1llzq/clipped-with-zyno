@@ -1,0 +1,449 @@
+// Browser-only simulation of the Zyno desktop bridge.
+// It lets the interface be previewed without Electron. Real capture, audio and
+// saving happen only in the desktop app.
+
+import { deepMerge, uid } from './format.js';
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+const SAMPLE_INFO = [
+  { url: 'demo/clip-1.mp4', thumbUrl: 'demo/thumb-clip-1.jpg', duration: 8, width: 2560, height: 1440, size: 41_200_000 },
+  { url: 'demo/clip-2.mp4', thumbUrl: 'demo/thumb-clip-2.jpg', duration: 10, width: 2560, height: 1440, size: 54_800_000 },
+  { url: 'demo/clip-3.mp4', thumbUrl: 'demo/thumb-clip-3.jpg', duration: 6, width: 1920, height: 1080, size: 22_100_000 },
+];
+
+function pad2(n) {
+  return String(n).padStart(2, '0');
+}
+
+function fileStamp(ts) {
+  const d = new Date(ts);
+  return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())} ${pad2(d.getHours())}.${pad2(d.getMinutes())}.${pad2(d.getSeconds())}`;
+}
+
+// ---------------------------------------------------------------------------
+// Simulated live preview (flat 2D night-road scene)
+// ---------------------------------------------------------------------------
+
+let canvasCtx = null;
+
+function drawFrame() {
+  if (!canvasCtx) {
+    const canvas = document.createElement('canvas');
+    canvas.width = 960;
+    canvas.height = 540;
+    canvasCtx = canvas.getContext('2d');
+  }
+  const ctx = canvasCtx;
+  const W = 960;
+  const H = 540;
+  const t = performance.now() / 1000;
+
+  // Sky + ground
+  ctx.fillStyle = '#0c1921';
+  ctx.fillRect(0, 0, W, 300);
+  ctx.fillStyle = '#101d24';
+  ctx.fillRect(0, 300, W, 240);
+
+  // Stars
+  ctx.fillStyle = '#cfe0c9';
+  for (let i = 0; i < 26; i += 1) {
+    const x = (i * 197 + 31) % W;
+    const y = (i * 83 + 17) % 220;
+    const tw = 0.4 + 0.6 * Math.abs(Math.sin(t * 0.8 + i));
+    ctx.globalAlpha = tw;
+    ctx.fillRect(x, y, 2, 2);
+  }
+  ctx.globalAlpha = 1;
+
+  // Sun
+  ctx.fillStyle = '#c8f24e';
+  ctx.beginPath();
+  ctx.arc(742, 112, 66, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = '#1a3540';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.arc(742, 112, 88, 0, Math.PI * 2);
+  ctx.stroke();
+
+  // Skyline (static blocks)
+  const buildings = [
+    [0, 208, 92, 100, '#0f252f'], [86, 178, 70, 130, '#112a35'], [150, 226, 90, 82, '#0d2029'],
+    [238, 190, 64, 118, '#132e39'], [296, 240, 100, 68, '#0f242e'], [386, 212, 58, 96, '#112a34'],
+    [620, 222, 74, 86, '#0f242e'], [688, 184, 54, 124, '#132e39'], [800, 206, 86, 102, '#0f252f'],
+    [880, 232, 90, 76, '#112a35'],
+  ];
+  for (const [x, y, w, h, color] of buildings) {
+    ctx.fillStyle = color;
+    ctx.fillRect(x, y, w, h);
+  }
+  // Lit windows
+  ctx.fillStyle = '#c8f24e';
+  const wins = [[24, 228], [48, 252], [104, 200], [126, 224], [168, 250], [258, 212], [278, 240], [320, 264], [402, 232], [640, 244], [704, 206], [722, 236], [818, 228], [840, 256], [898, 252]];
+  for (let i = 0; i < wins.length; i += 1) {
+    if ((i + Math.floor(t * 0.6)) % 5 === 0) continue;
+    ctx.globalAlpha = 0.85;
+    ctx.fillRect(wins[i][0], wins[i][1], 8, 6);
+  }
+  ctx.globalAlpha = 1;
+  ctx.fillStyle = '#3c6b54';
+  ctx.fillRect(64, 228, 8, 6);
+  ctx.fillRect(330, 244, 8, 6);
+  ctx.fillRect(806, 206, 8, 6);
+
+  // Road
+  ctx.fillStyle = '#12191c';
+  ctx.beginPath();
+  ctx.moveTo(345, 300);
+  ctx.lineTo(615, 300);
+  ctx.lineTo(960, 540);
+  ctx.lineTo(0, 540);
+  ctx.closePath();
+  ctx.fill();
+
+  // Road shoulders
+  ctx.fillStyle = '#1b292d';
+  ctx.beginPath();
+  ctx.moveTo(345, 300);
+  ctx.lineTo(365, 300);
+  ctx.lineTo(96, 540);
+  ctx.lineTo(0, 540);
+  ctx.closePath();
+  ctx.fill();
+  ctx.beginPath();
+  ctx.moveTo(615, 300);
+  ctx.lineTo(595, 300);
+  ctx.lineTo(864, 540);
+  ctx.lineTo(960, 540);
+  ctx.closePath();
+  ctx.fill();
+
+  // Lime road edges
+  ctx.fillStyle = '#c8f24e';
+  ctx.beginPath();
+  ctx.moveTo(370, 300);
+  ctx.lineTo(378, 300);
+  ctx.lineTo(130, 540);
+  ctx.lineTo(108, 540);
+  ctx.closePath();
+  ctx.fill();
+  ctx.beginPath();
+  ctx.moveTo(590, 300);
+  ctx.lineTo(582, 300);
+  ctx.lineTo(830, 540);
+  ctx.lineTo(852, 540);
+  ctx.closePath();
+  ctx.fill();
+
+  // Scrolling lane dashes (perspective)
+  for (let i = 0; i < 7; i += 1) {
+    const p = (i / 7 + t * 0.52) % 1;
+    const y = 300 + p * p * 240;
+    const w = 4 + p * 24;
+    const h = 3 + p * p * 34;
+    ctx.fillStyle = '#e8ebdf';
+    ctx.fillRect(480 - w / 2, y, w, h);
+  }
+
+  // Oncoming obstacles
+  for (let i = 0; i < 3; i += 1) {
+    const p = (i / 3 + t * 0.32 + 0.25) % 1;
+    const y = 296 + p * p * 210;
+    const size = 8 + p * 64;
+    const lane = i % 2 === 0 ? -1 : 1;
+    const x = 480 + lane * (26 + p * 190) - size / 2;
+    ctx.fillStyle = '#ff7a45';
+    ctx.fillRect(x, y, size, size * 0.7);
+    ctx.fillStyle = '#b24a20';
+    ctx.fillRect(x, y + size * 0.7, size, size * 0.22);
+    ctx.fillStyle = '#1a2224';
+    ctx.fillRect(x + size * 0.18, y + size * 0.16, size * 0.64, size * 0.22);
+  }
+
+  // Side marker posts
+  for (let i = 0; i < 5; i += 1) {
+    const p = (i / 5 + t * 0.52) % 1;
+    const y = 302 + p * p * 226;
+    const size = 3 + p * 18;
+    ctx.fillStyle = '#2c4249';
+    ctx.fillRect(480 - (70 + p * 390), y, size, size * 2.4);
+    ctx.fillRect(480 + (70 + p * 390) - size, y, size, size * 2.4);
+  }
+
+  // Player craft (third person, from behind)
+  const bob = Math.sin(t * 5.5) * 2;
+  const px = 480;
+  const py = 452 + bob;
+  ctx.fillStyle = '#06090a';
+  ctx.beginPath();
+  ctx.ellipse(px, py + 42, 96, 14, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#c8f24e';
+  ctx.beginPath();
+  ctx.moveTo(px - 82, py + 34);
+  ctx.lineTo(px - 44, py - 40);
+  ctx.lineTo(px + 44, py - 40);
+  ctx.lineTo(px + 82, py + 34);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = '#9dc934';
+  ctx.beginPath();
+  ctx.moveTo(px - 82, py + 34);
+  ctx.lineTo(px - 60, py + 34);
+  ctx.lineTo(px - 34, py - 40);
+  ctx.lineTo(px - 44, py - 40);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = '#0e1517';
+  ctx.beginPath();
+  ctx.moveTo(px - 30, py - 26);
+  ctx.lineTo(px + 30, py - 26);
+  ctx.lineTo(px + 40, py + 2);
+  ctx.lineTo(px - 40, py + 2);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = '#ff7a45';
+  ctx.fillRect(px - 58, py + 18, 26, 9);
+  ctx.fillRect(px + 32, py + 18, 26, 9);
+  ctx.fillStyle = '#f2f4ec';
+  ctx.fillRect(px - 5, py - 40, 10, 62);
+  // exhaust flicker
+  ctx.fillStyle = '#8fd3ff';
+  ctx.globalAlpha = 0.5 + 0.3 * Math.sin(t * 22);
+  ctx.fillRect(px - 26, py + 40, 12, 8);
+  ctx.fillRect(px + 14, py + 40, 12, 8);
+  ctx.globalAlpha = 1;
+
+  // Speed streaks
+  ctx.fillStyle = '#c8f24e';
+  for (let i = 0; i < 4; i += 1) {
+    const p = (i / 4 + t * 1.1) % 1;
+    const y = 320 + p * 190;
+    ctx.globalAlpha = 0.5 * (1 - p);
+    ctx.fillRect(330 - p * 150, y, 40 + p * 60, 3);
+    ctx.fillRect(630 + p * 90, y, 40 + p * 60, 3);
+  }
+  ctx.globalAlpha = 1;
+
+  // HUD (kept clear of the app's own overlays: top-left tag, top-right chip,
+  // bottom-left stage info bar)
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = 'rgba(7, 9, 6, 0.72)';
+  ctx.beginPath();
+  ctx.roundRect(W - 258, 84, 164, 42, 12);
+  ctx.fill();
+  ctx.fillStyle = '#c8f24e';
+  ctx.font = '700 18px "JetBrains Mono", monospace';
+  ctx.fillText('WAVE 07', W - 238, 106);
+
+  ctx.fillStyle = 'rgba(7, 9, 6, 0.72)';
+  ctx.beginPath();
+  ctx.roundRect(W - 264, H - 82, 238, 56, 12);
+  ctx.fill();
+  ctx.fillStyle = '#f2f4ec';
+  ctx.font = '700 24px "JetBrains Mono", monospace';
+  ctx.fillText('SCORE 04820', W - 246, H - 53);
+
+  return canvasCtx.canvas.toDataURL('image/jpeg', 0.82);
+}
+
+// ---------------------------------------------------------------------------
+// Bridge
+// ---------------------------------------------------------------------------
+
+export function createDemoBridge() {
+  const listeners = new Set();
+  const emit = (payload) => {
+    for (const cb of [...listeners]) {
+      try {
+        cb(payload);
+      } catch (err) {
+        console.error(err);
+      }
+    }
+  };
+
+  const now = Date.now();
+  let settings = {
+    clipLength: 30,
+    fps: 60,
+    quality: 'high',
+    resolution: 'source',
+    encoder: 'auto',
+    cursor: true,
+    mic: { enabled: true, device: 'auto', volume: 100 },
+    systemAudio: { enabled: true, device: 'auto', volume: 100 },
+    storageDir: 'C:\\Users\\demo\\Videos\\Zyno',
+    hotkey: 'F8',
+    preview: { enabled: true, sourceId: 'demo-screen' },
+    closeToTray: true,
+  };
+
+  let status = {
+    state: 'idle',
+    saving: false,
+    startedAt: null,
+    error: null,
+    warnings: [],
+    encoder: null,
+    encoderLabel: null,
+    hotkey: settings.hotkey,
+    hotkeyOk: true,
+    hotkeyError: null,
+  };
+
+  let devices = {
+    microphones: [{ id: 'demo-mic', label: 'USB Microphone (Demo)' }],
+    systemAudio: [{ id: 'demo-system', label: 'Desktop audio · Speakers (Demo)' }],
+    screens: [],
+    warning: null,
+    pulseUnavailable: false,
+  };
+
+  let clips = [
+    { id: 'demo-1', name: 'Zyno 2026-12-20 17.42.10.mp4', size: SAMPLE_INFO[0].size, duration: SAMPLE_INFO[0].duration, width: SAMPLE_INFO[0].width, height: SAMPLE_INFO[0].height, hasAudio: true, createdAt: now - 14 * 60 * 1000, url: SAMPLE_INFO[0].url, thumbUrl: SAMPLE_INFO[0].thumbUrl },
+    { id: 'demo-2', name: 'Zyno 2026-12-20 15.20.04.mp4', size: SAMPLE_INFO[1].size, duration: SAMPLE_INFO[1].duration, width: SAMPLE_INFO[1].width, height: SAMPLE_INFO[1].height, hasAudio: true, createdAt: now - 2.6 * 3600 * 1000, url: SAMPLE_INFO[1].url, thumbUrl: SAMPLE_INFO[1].thumbUrl },
+    { id: 'demo-3', name: 'Zyno 2026-12-19 22.08.51.mp4', size: SAMPLE_INFO[2].size, duration: SAMPLE_INFO[2].duration, width: SAMPLE_INFO[2].width, height: SAMPLE_INFO[2].height, hasAudio: true, createdAt: now - 26 * 3600 * 1000, url: SAMPLE_INFO[2].url, thumbUrl: SAMPLE_INFO[2].thumbUrl },
+  ];
+
+  const systemInfo = {
+    platform: 'win32',
+    appVersion: '1.0.0',
+    ffmpegOk: true,
+    ffmpegVersion: 'demo',
+    ffmpegError: null,
+    encoders: { available: [], preferred: 'x264', labels: {} },
+    hasPulse: false,
+    devicesWarning: null,
+  };
+
+  let previewSourceId = 'demo-screen';
+  let saveCounter = 0;
+
+  const clone = (value) => JSON.parse(JSON.stringify(value));
+
+  return {
+    isDemo: true,
+    platform: 'win32',
+
+    async getBootstrap() {
+      return clone({
+        settings,
+        status,
+        clips,
+        devices,
+        systemInfo,
+        hotkeyOk: true,
+        hotkeyError: null,
+      });
+    },
+
+    onEvent(callback) {
+      listeners.add(callback);
+      return () => listeners.delete(callback);
+    },
+
+    async updateSettings(patch) {
+      settings = deepMerge(settings, patch);
+      status.hotkey = settings.hotkey;
+      emit({ type: 'settings', settings: clone(settings) });
+      emit({ type: 'status', status: clone(status) });
+      return { ok: true, settings: clone(settings), status: clone(status) };
+    },
+
+    async startBuffer() {
+      if (status.state === 'buffering' || status.state === 'starting') {
+        return { ok: true, status: clone(status) };
+      }
+      status = { ...status, state: 'starting', error: null, warnings: [], startedAt: null, encoder: null, encoderLabel: null };
+      emit({ type: 'status', status: clone(status) });
+      await sleep(320);
+      const warnings = [];
+      if (settings.systemAudio.enabled && devices.systemAudio.length === 0) warnings.push('No system audio device was found.');
+      if (settings.mic.enabled && devices.microphones.length === 0) warnings.push('No microphone was found.');
+      status = { ...status, state: 'buffering', startedAt: Date.now(), warnings, encoder: 'x264', encoderLabel: 'CPU · x264' };
+      emit({ type: 'status', status: clone(status) });
+      return { ok: true, status: clone(status) };
+    },
+
+    async stopBuffer() {
+      status = { ...status, state: 'idle', startedAt: null, error: null, warnings: [], saving: false, encoder: null, encoderLabel: null };
+      emit({ type: 'status', status: clone(status) });
+      return { ok: true, status: clone(status) };
+    },
+
+    async saveClip() {
+      if (status.state !== 'buffering') {
+        return { ok: false, error: 'Start the buffer before saving a clip.' };
+      }
+      status = { ...status, saving: true };
+      emit({ type: 'status', status: clone(status) });
+      await sleep(700);
+      const sample = SAMPLE_INFO[saveCounter % SAMPLE_INFO.length];
+      saveCounter += 1;
+      const ts = Date.now();
+      const clip = {
+        id: uid('demo'),
+        name: `Zyno ${fileStamp(ts)}.mp4`,
+        size: sample.size,
+        duration: Math.min(sample.duration, settings.clipLength),
+        width: sample.width,
+        height: sample.height,
+        hasAudio: true,
+        createdAt: ts,
+        url: sample.url,
+        thumbUrl: sample.thumbUrl,
+        demo: true,
+      };
+      clips = [clip, ...clips];
+      status = { ...status, saving: false };
+      emit({ type: 'status', status: clone(status) });
+      emit({ type: 'clip-saved', clip: clone(clip) });
+      return { ok: true, clip: clone(clip) };
+    },
+
+    async chooseStorageFolder() {
+      return { ok: false, canceled: false, error: 'Folder picking works in the desktop app. The browser demo keeps its simulated folder.' };
+    },
+
+    async openStorageFolder() {
+      return { ok: false, error: 'Opening folders works in the desktop app.' };
+    },
+
+    async refreshDevices() {
+      await sleep(250);
+      emit({ type: 'devices', devices: clone(devices) });
+      return { ok: true, devices: clone(devices) };
+    },
+
+    async listPreviewSources() {
+      return { ok: true, sources: [{ id: 'demo-screen', name: 'Display 1 · Simulated', displayId: 'demo' }] };
+    },
+
+    async getPreviewFrame(sourceId) {
+      try {
+        const dataUrl = drawFrame();
+        return { ok: true, id: sourceId || previewSourceId, name: 'Display 1 · Simulated', dataUrl };
+      } catch (err) {
+        return { ok: false, error: String(err.message || err) };
+      }
+    },
+
+    async listClips() {
+      return { ok: true, clips: clone(clips) };
+    },
+
+    async revealClip() {
+      return { ok: false, error: 'Showing files in the folder works in the desktop app.' };
+    },
+
+    async deleteClip(id) {
+      const before = clips.length;
+      clips = clips.filter((clip) => clip.id !== id);
+      if (clips.length === before) return { ok: false, error: 'Clip not found.' };
+      emit({ type: 'clips', clips: clone(clips) });
+      return { ok: true };
+    },
+  };
+}
