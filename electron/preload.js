@@ -23,12 +23,7 @@ contextBridge.exposeInMainWorld('zyno', {
   startBuffer: () => invoke('capture:start'),
   stopBuffer: () => invoke('capture:stop'),
   saveClip: () => invoke('capture:save'),
-  chooseStorageFolder: () => invoke('storage:choose'),
   openStorageFolder: () => invoke('storage:open'),
-  refreshDevices: () => invoke('devices:refresh'),
-  listSources: () => invoke('sources:list'),
-  getPreviewFrame: () => invoke('preview:frame'),
   listClips: () => invoke('clips:list'),
   revealClip: (id) => invoke('clips:reveal', id),
-  deleteClip: (id) => invoke('clips:delete', id),
 });

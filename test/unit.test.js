@@ -22,7 +22,6 @@ const {
 const { normalizeSettings, deepMerge, isValidHotkey, defaultSettings } = require('../electron/settings');
 const { parseM3u8, selectTrailingSegments } = require('../electron/capture');
 const { parseMediaInfo, isZynoClipName, formatFileTimestamp } = require('../electron/clips');
-const { parseWindowList, listWindows } = require('../electron/sources');
 
 const baseSettings = () => ({
   ...defaultSettings('/home/user'),
@@ -269,11 +268,6 @@ test('filter list parsing handles old and new FFmpeg flag columns', () => {
   assert.deepEqual(parseFilterList(sample), ['scale', 'ddagrab', 'zscale', 'aap', 'hwdownload', 'overlay']);
 });
 
-test('window list helper is a safe no-op on non-Windows systems', async () => {
-  if (process.platform === 'win32') return;
-  assert.deepEqual(await listWindows(), { windows: [], error: null });
-});
-
 test('capture attempts: fast path first, then GDI, then CPU x264', () => {
   assert.deepEqual(
     planCaptureAttempts({ platform: 'win32', mode: 'screen', displayPrimary: true, hasDdagrab: true, encoder: 'nvenc' }),
@@ -312,32 +306,6 @@ test('capture attempts: fast path first, then GDI, then CPU x264', () => {
       { method: 'avfoundation', encoder: 'x264', encoderFallback: true, methodFallback: false },
     ]
   );
-});
-
-test('window list parsing: keeps useful windows, drops shell windows and duplicates', () => {
-  const rows = [
-    { pid: 10, app: 'Zyno', title: 'Zyno', hwnd: 1 },
-    { pid: 11, app: 'explorer', title: 'Program Manager', hwnd: 2 },
-    { pid: 12, app: 'chrome', title: 'YouTube — Google Chrome', hwnd: 3 },
-    { pid: 13, app: 'chrome', title: 'YouTube — Google Chrome', hwnd: 4 },
-    { pid: 14, app: 'ArenaRunner', title: '  Arena   Runner  ', hwnd: 5 },
-    { pid: 15, app: 'TextInputHost', title: 'Windows Input Experience', hwnd: 6 },
-    { pid: 16, app: 'notepad', title: '', hwnd: 7 },
-    { pid: 17, app: 'discord', title: 'Discord', hwnd: 8 },
-    { pid: 19, app: 'game', title: 'Owned by us', hwnd: 9 },
-  ];
-  const parsed = parseWindowList(rows, { excludePid: 19 });
-  assert.deepEqual(parsed.map((w) => `${w.app}:${w.title}`), [
-    'ArenaRunner:Arena Runner',
-    'chrome:YouTube — Google Chrome',
-    'discord:Discord',
-  ]);
-  assert.equal(parsed[0].id, 'Arena Runner');
-  // PowerShell returns one object (not a list) when only one window is open.
-  const single = parseWindowList({ pid: 21, app: 'Code', title: 'main.js — Visual Studio Code', hwnd: 1 });
-  assert.equal(single.length, 1);
-  assert.equal(single[0].title, 'main.js — Visual Studio Code');
-  assert.deepEqual(parseWindowList(null), []);
 });
 
 test('capture args: Windows with system audio only maps a single audio chain', () => {

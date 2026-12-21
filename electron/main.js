@@ -1,20 +1,12 @@
 'use strict';
 
-const { app, BrowserWindow, ipcMain, dialog, shell, globalShortcut, Tray, Menu, nativeImage, Notification, desktopCapturer, screen, protocol } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, shell, globalShortcut, Tray, Menu, nativeImage, Notification, screen, protocol } = require('electron');
 const fs = require('node:fs');
 const fsp = require('node:fs/promises');
-const os = require('node:os');
 const path = require('node:path');
 const { Readable } = require('node:stream');
-const { spawnSync } = require('node:child_process');
 
-const {
-  resolveFfmpeg,
-  getCapabilities,
-  detectEncoders,
-  listDevices,
-  ENCODER_LABELS,
-} = require('./ffmpeg');
+const { resolveFfmpeg, getCapabilities } = require('./ffmpeg');
 const { CaptureEngine } = require('./capture');
 const {
   defaultSettings,
@@ -23,8 +15,7 @@ const {
   loadSettings,
   saveSettings,
 } = require('./settings');
-const { scanClips, removeClipFiles, isZynoClipName } = require('./clips');
-const { listWindows } = require('./sources');
+const { scanClips } = require('./clips');
 
 const APP_NAME = 'Zyno';
 const IS_MAC = process.platform === 'darwin';
@@ -62,9 +53,6 @@ let settings = null;
 
 let ffmpegPath = '';
 let caps = null;
-let deviceCache = { microphones: [], systemAudio: [] };
-let sourceCache = { screens: [], windows: [], windowsError: null };
-let encoderInfo = { available: [], preferred: 'x264', labels: ENCODER_LABELS };
 let bootReady = null;
 
 let clipsList = [];
@@ -72,76 +60,6 @@ const clipsCache = new Map();
 
 let hotkeyOk = true;
 let hotkeyError = null;
-
-// ---------------------------------------------------------------------------
-// Startup log (helps when the window does not appear on a user's PC)
-// ---------------------------------------------------------------------------
-
-let logFile = '';
-
-function initLog() {
-  if (logFile) return;
-  try {
-    let dir = '';
-    try {
-      dir = app.getPath('userData');
-    } catch {
-      dir = '';
-    }
-    if (!dir) dir = path.join(process.env.APPDATA || os.tmpdir(), APP_NAME);
-    fs.mkdirSync(dir, { recursive: true });
-    logFile = path.join(dir, 'zyno-startup.log');
-    try {
-      if (fs.statSync(logFile).size > 512 * 1024) fs.writeFileSync(logFile, '');
-    } catch {
-      // first run
-    }
-  } catch {
-    logFile = '';
-  }
-}
-
-function logLine(message) {
-  if (!logFile) return;
-  try {
-    fs.appendFileSync(logFile, `[${new Date().toISOString()}] ${message}\n`);
-  } catch {
-    // logging must never stop the app
-  }
-}
-
-// The running copy writes this file when a new start asks it to show its
-// window. A new copy waits for it, so it can tell a live Zyno from an old,
-// hidden one that does not answer.
-function ackFilePath() {
-  if (!logFile) initLog();
-  if (!logFile) return '';
-  return path.join(path.dirname(logFile), 'instance-ack');
-}
-
-function writeAckTime() {
-  try {
-    const file = ackFilePath();
-    if (file) fs.writeFileSync(file, String(Date.now()));
-  } catch {
-    // the handshake is optional
-  }
-}
-
-function readAckTime() {
-  try {
-    const file = ackFilePath();
-    if (!file) return 0;
-    return Number(fs.readFileSync(file, 'utf8')) || 0;
-  } catch {
-    return 0;
-  }
-}
-
-// Log from the first line of the process, so a start that dies early still
-// leaves a trace on disk.
-initLog();
-logLine(`process start: pid=${process.pid} exe=${process.execPath} argv=${process.argv.slice(1).join(' ')}`);
 
 // ---------------------------------------------------------------------------
 // Small helpers
@@ -304,52 +222,6 @@ async function refreshClips() {
   return clipsList;
 }
 
-/** Screens (Electron displays) and open windows (Windows) for the capture picker. */
-async function refreshSources() {
-  const screens = [];
-  try {
-    if (process.platform === 'darwin') {
-      // macOS screen capture uses AVFoundation device indexes from FFmpeg.
-      for (const s of deviceCache.screens || []) {
-        screens.push({ id: String(s.id), name: s.label || `Screen ${s.id}`, width: null, height: null, primary: screens.length === 0 });
-      }
-    }
-    if (!screens.length) {
-      const primary = screen.getPrimaryDisplay();
-      const displays = screen.getAllDisplays();
-      displays.forEach((d, i) => {
-        const bounds = d.bounds || { width: d.size.width, height: d.size.height };
-        const scale = Number(d.scaleFactor) || 1;
-        screens.push({
-          id: String(d.id),
-          name: `Display ${i + 1}${d.id === primary.id ? ' · Primary' : ''}`,
-          width: Math.round(bounds.width * scale),
-          height: Math.round(bounds.height * scale),
-          primary: d.id === primary.id,
-        });
-      });
-    }
-  } catch {
-    // the display list is optional; keep what we have
-  }
-  if (!screens.length) screens.push({ id: 'primary', name: 'Primary display', width: null, height: null, primary: true });
-
-  let windows = [];
-  let windowsError = null;
-  if (process.platform === 'win32') {
-    try {
-      const res = await listWindows({ excludePid: process.pid });
-      windows = res.windows || [];
-      windowsError = res.error || null;
-    } catch (err) {
-      windowsError = String((err && err.message) || err);
-    }
-  }
-  sourceCache = { screens, windows, windowsError };
-  broadcastEvent('sources', { sources: sourceCache });
-  return sourceCache;
-}
-
 /** What the capture engine needs to know about the chosen screen. */
 function engineDisplayInfo() {
   const capture = (settings && settings.capture) || {};
@@ -379,31 +251,6 @@ function engineDisplayInfo() {
   } catch {
     return { primary: true, display: process.env.DISPLAY || null };
   }
-}
-
-async function refreshDevices() {
-  try {
-    const result = await listDevices(ffmpegPath, process.platform, caps || undefined);
-    deviceCache = {
-      microphones: result.microphones || [],
-      systemAudio: result.systemAudio || [],
-      screens: result.screens || [],
-      warning: result.warning || null,
-      pulseUnavailable: !!result.pulseUnavailable,
-    };
-  } catch (err) {
-    deviceCache = { microphones: [], systemAudio: [], screens: [], warning: err.message || 'Could not list devices.' };
-  }
-  broadcastEvent('devices', { devices: deviceCache });
-  // macOS screen names come from the AVFoundation device list.
-  if (process.platform === 'darwin') {
-    try {
-      await refreshSources();
-    } catch {
-      // ignore
-    }
-  }
-  return deviceCache;
 }
 
 // ---------------------------------------------------------------------------
@@ -556,10 +403,10 @@ async function requestSaveFromHotkey() {
 function createWindow() {
   if (win && !win.isDestroyed()) return win;
   // Fit small laptop screens (for example 1366×768) without opening under the taskbar.
-  let width = 1280;
-  let height = 840;
-  let minWidth = 1024;
-  let minHeight = 700;
+  let width = 560;
+  let height = 680;
+  let minWidth = 480;
+  let minHeight = 500;
   try {
     const area = screen.getPrimaryDisplay().workAreaSize;
     width = Math.min(width, area.width);
@@ -597,18 +444,7 @@ function createWindow() {
   }
 
   win = new BrowserWindow(windowOptions);
-  logLine('window created');
-  win.once('ready-to-show', () => logLine('page ready'));
-  win.webContents.on('did-fail-load', (_event, code, desc, url) => logLine(`page failed to load: ${code} ${desc} ${url}`));
-  win.loadFile(path.join(__dirname, '..', 'src', 'index.html')).catch((err) => {
-    logLine(`loadFile failed: ${(err && err.stack) || err}`);
-  });
-  win.on('close', (event) => {
-    if (!isQuitting && settings && settings.closeToTray && tray) {
-      event.preventDefault();
-      win.hide();
-    }
-  });
+  win.loadFile(path.join(__dirname, '..', 'src', 'index.html'));
   win.on('closed', () => {
     win = null;
   });
@@ -699,12 +535,7 @@ function buildSystemInfo() {
     platform: process.platform,
     appVersion: app.getVersion(),
     ffmpegOk: !!(caps && caps.ok),
-    ffmpegVersion: caps ? caps.version : null,
     ffmpegError: caps ? caps.error || null : null,
-    encoders: encoderInfo,
-    hasPulse: !!(caps && caps.hasPulse),
-    devicesWarning: deviceCache.warning || null,
-    defaultClipLengths: [15, 30, 60, 120],
   };
 }
 
@@ -747,19 +578,9 @@ function ensureEngine() {
 function startWarmUp() {
   if (!bootReady) {
     bootReady = (async () => {
-      if (!caps) {
-        caps = getCapabilities(ffmpegPath);
-        logLine(`ffmpeg probe ok=${caps.ok} version=${caps.version || 'none'}${caps.error ? ' error=' + caps.error : ''}`);
-      }
+      if (!caps) caps = getCapabilities(ffmpegPath);
       ensureEngine();
-      await Promise.all([refreshDevices(), refreshClips()]);
-      await refreshSources().catch(() => {});
-      try {
-        encoderInfo = await detectEncoders(ffmpegPath);
-      } catch {
-        encoderInfo = { available: [], preferred: 'x264', labels: ENCODER_LABELS };
-      }
-      logLine('warm-up done');
+      await refreshClips();
     })();
   }
   return bootReady;
@@ -775,9 +596,7 @@ function armWarmUp() {
   const begin = () => {
     if (started) return;
     started = true;
-    startWarmUp()
-      .then(() => broadcastEvent('system-info', { systemInfo: buildSystemInfo() }))
-      .catch((err) => logLine(`warm-up failed: ${(err && err.stack) || err}`));
+    startWarmUp().catch(() => {});
   };
   if (win && !win.isDestroyed()) {
     win.once('ready-to-show', () => setTimeout(begin, 150));
@@ -794,11 +613,7 @@ function registerIpc() {
       settings,
       status: getFullStatus(),
       clips: clipsList.map(withUrls),
-      devices: deviceCache,
-      sources: sourceCache,
       systemInfo: buildSystemInfo(),
-      hotkeyOk,
-      hotkeyError,
     };
   });
 
@@ -831,20 +646,6 @@ function registerIpc() {
     }
   });
 
-  ipcMain.handle('storage:choose', async () => {
-    const res = await dialog.showOpenDialog(win, {
-      title: 'Choose where Zyno saves clips',
-      defaultPath: settings.storageDir,
-      properties: ['openDirectory', 'createDirectory'],
-      buttonLabel: 'Use this folder',
-    });
-    if (res.canceled || !res.filePaths || !res.filePaths[0]) {
-      return { ok: true, canceled: true, settings };
-    }
-    const result = await applySettingsPatch({ storageDir: res.filePaths[0] });
-    return { ...result, canceled: false };
-  });
-
   ipcMain.handle('storage:open', async () => {
     try {
       await fsp.mkdir(settings.storageDir, { recursive: true });
@@ -852,69 +653,6 @@ function registerIpc() {
       return { ok: !err, error: err || null };
     } catch (err) {
       return { ok: false, error: err.message };
-    }
-  });
-
-  ipcMain.handle('devices:refresh', async () => {
-    const devices = await refreshDevices();
-    return { ok: true, devices };
-  });
-
-  ipcMain.handle('sources:list', async () => {
-    try {
-      const sources = await refreshSources();
-      return { ok: true, sources };
-    } catch (err) {
-      return { ok: false, error: err.message || 'Could not list screens and windows.', sources: sourceCache };
-    }
-  });
-
-  // One preview frame of what Zyno captures. While the buffer runs, the frame
-  // comes from the buffer itself (almost free). Otherwise it is a screen or
-  // window snapshot from Electron.
-  ipcMain.handle('preview:frame', async () => {
-    try {
-      if (engine) {
-        const st = engine.getStatus();
-        if (st.state === 'buffering') {
-          const frame = await engine.getPreviewFrame();
-          if (frame && frame.jpeg) {
-            return { ok: true, source: 'buffer', name: 'Buffer', dataUrl: `data:image/jpeg;base64,${frame.jpeg.toString('base64')}` };
-          }
-        }
-      }
-      const cap = (settings && settings.capture) || {};
-      const windowMode = cap.mode === 'window' && process.platform === 'win32';
-      if (windowMode) {
-        const wanted = String(cap.windowTitle || '');
-        if (!wanted) return { ok: false, error: 'Pick a window first, or switch the capture source to Screen.' };
-        const sources = await desktopCapturer.getSources({ types: ['window'], thumbnailSize: { width: 960, height: 540 }, fetchWindowIcons: false });
-        const src = sources.find((s) => s.name === wanted);
-        if (!src) return { ok: false, error: 'Could not find the window. Keep it open and visible, then try again.' };
-        const jpg = src.thumbnail.toJPEG(72);
-        if (!jpg || !jpg.length) return { ok: false, error: 'The window preview is empty. Keep the window visible and try again.' };
-        return { ok: true, source: 'live', name: src.name || wanted, dataUrl: `data:image/jpeg;base64,${jpg.toString('base64')}` };
-      }
-      const sources = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: 960, height: 540 }, fetchWindowIcons: false });
-      if (!sources.length) return { ok: false, error: 'No screen was found for preview.' };
-      let src = null;
-      if (cap.screenId && cap.screenId !== 'primary') {
-        src = sources.find((s) => String(s.display_id) === String(cap.screenId)) || null;
-      } else {
-        let primaryId = '';
-        try {
-          primaryId = String(screen.getPrimaryDisplay().id);
-        } catch {
-          primaryId = '';
-        }
-        src = sources.find((s) => String(s.display_id) === primaryId) || null;
-      }
-      if (!src) src = sources[0];
-      const jpg = src.thumbnail.toJPEG(72);
-      if (!jpg || !jpg.length) return { ok: false, error: 'The screen preview is empty. Check screen recording permission.' };
-      return { ok: true, source: 'live', name: src.name || 'Screen', dataUrl: `data:image/jpeg;base64,${jpg.toString('base64')}` };
-    } catch (err) {
-      return { ok: false, error: err.message || 'Could not read the screen for preview.' };
     }
   });
 
@@ -935,22 +673,6 @@ function registerIpc() {
     }
   });
 
-  ipcMain.handle('clips:delete', async (_event, id) => {
-    const clip = clipsCache.get(id);
-    if (!clip) return { ok: false, error: 'Clip not found.' };
-    if (!isZynoClipName(clip.name) || !isPathInside(clip.path, settings.storageDir)) {
-      return { ok: false, error: 'This file cannot be deleted from Zyno.' };
-    }
-    try {
-      await removeClipFiles(clip, thumbDir);
-      clipsCache.delete(id);
-      clipsList = clipsList.filter((c) => c.id !== id);
-      broadcastEvent('clips', { clips: clipsList.map(withUrls) });
-      return { ok: true };
-    } catch (err) {
-      return { ok: false, error: `Could not delete the clip: ${err.message}` };
-    }
-  });
 }
 
 // ---------------------------------------------------------------------------
@@ -958,8 +680,6 @@ function registerIpc() {
 // ---------------------------------------------------------------------------
 
 async function boot() {
-  initLog();
-  logLine(`boot start: Zyno ${app.getVersion()} on ${process.platform} (Electron ${process.versions.electron})`);
   if (process.platform === 'win32') app.setAppUserModelId('com.zyno.clipper');
 
   const root = path.join(__dirname, '..');
@@ -978,7 +698,6 @@ async function boot() {
   // Finding FFmpeg is a few file checks. Probing it is slow and waits for warm-up.
   ffmpegPath = resolveFfmpeg();
   caps = null;
-  logLine(`userData=${userData} ffmpeg=${ffmpegPath}`);
 
   await fsp.mkdir(thumbDir, { recursive: true }).catch(() => {});
 
@@ -991,30 +710,15 @@ async function boot() {
     console.warn('[zyno] Hotkey could not be registered:', hotkeyError);
   }
 
-  // Show the window first. Everything slow (FFmpeg probes, device and clip
-  // scans, the window list) runs after the window is on screen.
+  // Show the window first. Everything slow (the FFmpeg probe and the clip
+  // scan) runs after the window is on screen.
   createWindow();
   createTray();
-  logLine('boot ready, window shown');
-
-  // Keep the screen list fresh when monitors are plugged in or rearranged.
-  try {
-    const onDisplayChange = () => {
-      refreshSources().catch(() => {});
-    };
-    screen.on('display-added', onDisplayChange);
-    screen.on('display-removed', onDisplayChange);
-    screen.on('display-metrics-changed', onDisplayChange);
-  } catch {
-    // display events are optional
-  }
 
   armWarmUp();
 }
 
 process.on('uncaughtException', (err) => {
-  initLog();
-  logLine(`uncaught exception: ${(err && err.stack) || err}`);
   if (app.isReady()) {
     try {
       dialog.showErrorBox('Zyno hit an error', String((err && err.message) || err));
@@ -1026,68 +730,12 @@ process.on('uncaughtException', (err) => {
   }
 });
 
-process.on('unhandledRejection', (reason) => {
-  initLog();
-  logLine(`unhandled rejection: ${(reason && reason.stack) || reason}`);
-});
-
-function sleep(ms) {
-  return new Promise((resolve) => setTimeout(resolve, ms));
-}
-
-async function waitForAck(askedAt, timeoutMs) {
-  const deadline = Date.now() + timeoutMs;
-  while (Date.now() < deadline) {
-    if (readAckTime() >= askedAt) return true;
-    await sleep(120);
-  }
-  return readAckTime() >= askedAt;
-}
-
-/** Close old Zyno processes (not this one) that cannot show their window. */
-function killOtherInstances() {
-  if (process.platform !== 'win32') return;
-  try {
-    const res = spawnSync('taskkill', ['/F', '/IM', 'Zyno.exe', '/FI', `PID ne ${process.pid}`], {
-      encoding: 'utf8',
-      timeout: 5000,
-      windowsHide: true,
-    });
-    const out = `${res.stdout || ''} ${res.stderr || ''}`.replace(/\s+/g, ' ').trim();
-    logLine(`taskkill status=${res.status} ${out}`);
-  } catch (err) {
-    logLine(`taskkill failed: ${(err && err.message) || err}`);
-  }
-}
-
-/** A second start: ask the running Zyno to show itself; if it cannot, replace it. */
-async function handleSecondLaunch() {
-  initLog();
-  logLine('another Zyno is already running; asking it to show its window');
-  const askedAt = Date.now() - 100;
-  const answered = await waitForAck(askedAt, 1500);
-  if (answered) {
-    logLine('the running Zyno answered; closing this copy');
-    app.quit();
-    return;
-  }
-  logLine('the running Zyno did not answer; closing it and opening a new window');
-  killOtherInstances();
-  await sleep(600);
-  const lockAgain = app.requestSingleInstanceLock();
-  logLine(`lock after closing the old instance: ${lockAgain}`);
-  startPrimary();
-}
-
 function startPrimary() {
   app.on('second-instance', () => {
-    logLine('second instance launched; showing the window');
-    writeAckTime();
     showWindow();
   });
 
   app.whenReady().then(boot).catch((err) => {
-    logLine(`boot failed: ${(err && err.stack) || err}`);
     console.error('[zyno] Boot failed:', err);
     dialog.showErrorBox('Zyno could not start', String((err && err.stack) || err));
     app.quit();
@@ -1133,13 +781,8 @@ function startPrimary() {
   });
 }
 
-const gotLock = app.requestSingleInstanceLock();
-logLine(`single instance lock: ${gotLock}`);
-if (gotLock) {
+if (app.requestSingleInstanceLock()) {
   startPrimary();
 } else {
-  handleSecondLaunch().catch((err) => {
-    logLine(`second launch handling failed: ${(err && err.stack) || err}`);
-    app.quit();
-  });
+  app.quit();
 }

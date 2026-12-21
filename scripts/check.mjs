@@ -16,17 +16,12 @@ const files = [
   'electron/capture.js',
   'electron/clips.js',
   'electron/settings.js',
-  'electron/sources.js',
   'src/app.js',
-  'src/demo.js',
   'src/format.js',
-  'src/icons.js',
-  'scripts/dev-server.mjs',
   'scripts/check.mjs',
   'scripts/setup-ffmpeg.mjs',
   'scripts/fetch-ffmpeg-win.mjs',
   'scripts/make-icons.mjs',
-  'scripts/make-demo-assets.mjs',
   'test/unit.test.js',
   'test/capture.test.js',
 ];
@@ -48,7 +43,7 @@ for (const rel of files) {
 }
 
 // Design rule: flat interface, no gradients anywhere in the UI.
-const uiFiles = ['src/styles.css', 'src/index.html', 'src/app.js', 'src/icons.js', 'src/demo.js'];
+const uiFiles = ['src/styles.css', 'src/index.html', 'src/app.js'];
 for (const rel of uiFiles) {
   const text = fs.readFileSync(path.join(ROOT, rel), 'utf8');
   if (/gradient\s*\(/i.test(text) || /<linearGradient|<radialGradient/i.test(text)) {
@@ -57,19 +52,8 @@ for (const rel of uiFiles) {
   }
 }
 
-// Every asset referenced by the renderer must exist.
-const required = [
-  'src/fonts/space-grotesk.woff2',
-  'src/fonts/jetbrains-mono.woff2',
-  'src/demo/clip-1.mp4',
-  'src/demo/clip-2.mp4',
-  'src/demo/clip-3.mp4',
-  'src/demo/thumb-clip-1.jpg',
-  'src/demo/thumb-clip-2.jpg',
-  'src/demo/thumb-clip-3.jpg',
-  'assets/icon.png',
-  'assets/tray.png',
-];
+// Every asset referenced by the app must exist.
+const required = ['assets/icon.png', 'assets/tray.png'];
 for (const rel of required) {
   if (!fs.existsSync(path.join(ROOT, rel))) {
     console.error(`missing asset: ${rel}`);
@@ -79,7 +63,7 @@ for (const rel of required) {
 
 // Every element id the page script looks up must exist in the HTML shell.
 const html = fs.readFileSync(path.join(ROOT, 'src/index.html'), 'utf8');
-const appText = fs.readFileSync(path.join(ROOT, 'src/app.js'), 'utf8');
+const appText = fs.readFileSync(path.join(ROOT, 'src', 'app.js'), 'utf8');
 const htmlIds = new Set([...html.matchAll(/\bid="([^"]+)"/g)].map((m) => m[1]));
 const wantedIds = new Set([...appText.matchAll(/\$\('#([A-Za-z0-9_-]+)/g)].map((m) => m[1]));
 const missingIds = [...wantedIds].filter((id) => !htmlIds.has(id));
@@ -93,4 +77,3 @@ if (failed) {
   process.exit(1);
 }
 console.log(`check passed: ${files.length} files, ${wantedIds.size} page ids present, flat design rule OK, assets present.`);
-
