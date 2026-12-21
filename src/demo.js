@@ -40,13 +40,13 @@ function drawFrame() {
   const t = performance.now() / 1000;
 
   // Sky + ground
-  ctx.fillStyle = '#0c1921';
+  ctx.fillStyle = '#0a0a0a';
   ctx.fillRect(0, 0, W, 300);
-  ctx.fillStyle = '#101d24';
+  ctx.fillStyle = '#0e0e0e';
   ctx.fillRect(0, 300, W, 240);
 
   // Stars
-  ctx.fillStyle = '#cfe0c9';
+  ctx.fillStyle = '#d6d6d6';
   for (let i = 0; i < 26; i += 1) {
     const x = (i * 197 + 31) % W;
     const y = (i * 83 + 17) % 220;
@@ -57,11 +57,11 @@ function drawFrame() {
   ctx.globalAlpha = 1;
 
   // Sun
-  ctx.fillStyle = '#c8f24e';
+  ctx.fillStyle = '#e0e0e0';
   ctx.beginPath();
   ctx.arc(742, 112, 66, 0, Math.PI * 2);
   ctx.fill();
-  ctx.strokeStyle = '#1a3540';
+  ctx.strokeStyle = '#2a2a2a';
   ctx.lineWidth = 2;
   ctx.beginPath();
   ctx.arc(742, 112, 88, 0, Math.PI * 2);
@@ -69,17 +69,17 @@ function drawFrame() {
 
   // Skyline (static blocks)
   const buildings = [
-    [0, 208, 92, 100, '#0f252f'], [86, 178, 70, 130, '#112a35'], [150, 226, 90, 82, '#0d2029'],
-    [238, 190, 64, 118, '#132e39'], [296, 240, 100, 68, '#0f242e'], [386, 212, 58, 96, '#112a34'],
-    [620, 222, 74, 86, '#0f242e'], [688, 184, 54, 124, '#132e39'], [800, 206, 86, 102, '#0f252f'],
-    [880, 232, 90, 76, '#112a35'],
+    [0, 208, 92, 100, '#121212'], [86, 178, 70, 130, '#161616'], [150, 226, 90, 82, '#101010'],
+    [238, 190, 64, 118, '#191919'], [296, 240, 100, 68, '#121212'], [386, 212, 58, 96, '#151515'],
+    [620, 222, 74, 86, '#121212'], [688, 184, 54, 124, '#191919'], [800, 206, 86, 102, '#121212'],
+    [880, 232, 90, 76, '#161616'],
   ];
   for (const [x, y, w, h, color] of buildings) {
     ctx.fillStyle = color;
     ctx.fillRect(x, y, w, h);
   }
   // Lit windows
-  ctx.fillStyle = '#c8f24e';
+  ctx.fillStyle = '#e0e0e0';
   const wins = [[24, 228], [48, 252], [104, 200], [126, 224], [168, 250], [258, 212], [278, 240], [320, 264], [402, 232], [640, 244], [704, 206], [722, 236], [818, 228], [840, 256], [898, 252]];
   for (let i = 0; i < wins.length; i += 1) {
     if ((i + Math.floor(t * 0.6)) % 5 === 0) continue;
@@ -87,13 +87,13 @@ function drawFrame() {
     ctx.fillRect(wins[i][0], wins[i][1], 8, 6);
   }
   ctx.globalAlpha = 1;
-  ctx.fillStyle = '#3c6b54';
+  ctx.fillStyle = '#4a4a4a';
   ctx.fillRect(64, 228, 8, 6);
   ctx.fillRect(330, 244, 8, 6);
   ctx.fillRect(806, 206, 8, 6);
 
   // Road
-  ctx.fillStyle = '#12191c';
+  ctx.fillStyle = '#080808';
   ctx.beginPath();
   ctx.moveTo(345, 300);
   ctx.lineTo(615, 300);
@@ -103,7 +103,7 @@ function drawFrame() {
   ctx.fill();
 
   // Road shoulders
-  ctx.fillStyle = '#1b292d';
+  ctx.fillStyle = '#1c1c1c';
   ctx.beginPath();
   ctx.moveTo(345, 300);
   ctx.lineTo(365, 300);
@@ -120,7 +120,7 @@ function drawFrame() {
   ctx.fill();
 
   // Lime road edges
-  ctx.fillStyle = '#c8f24e';
+  ctx.fillStyle = '#e0e0e0';
   ctx.beginPath();
   ctx.moveTo(370, 300);
   ctx.lineTo(378, 300);
@@ -142,7 +142,7 @@ function drawFrame() {
     const y = 300 + p * p * 240;
     const w = 4 + p * 24;
     const h = 3 + p * p * 34;
-    ctx.fillStyle = '#e8ebdf';
+    ctx.fillStyle = '#ededed';
     ctx.fillRect(480 - w / 2, y, w, h);
   }
 
@@ -153,11 +153,11 @@ function drawFrame() {
     const size = 8 + p * 64;
     const lane = i % 2 === 0 ? -1 : 1;
     const x = 480 + lane * (26 + p * 190) - size / 2;
-    ctx.fillStyle = '#ff7a45';
+    ctx.fillStyle = '#bdbdbd';
     ctx.fillRect(x, y, size, size * 0.7);
-    ctx.fillStyle = '#b24a20';
+    ctx.fillStyle = '#767676';
     ctx.fillRect(x, y + size * 0.7, size, size * 0.22);
-    ctx.fillStyle = '#1a2224';
+    ctx.fillStyle = '#151515';
     ctx.fillRect(x + size * 0.18, y + size * 0.16, size * 0.64, size * 0.22);
   }
 
@@ -166,7 +166,7 @@ function drawFrame() {
     const p = (i / 5 + t * 0.52) % 1;
     const y = 302 + p * p * 226;
     const size = 3 + p * 18;
-    ctx.fillStyle = '#2c4249';
+    ctx.fillStyle = '#3a3a3a';
     ctx.fillRect(480 - (70 + p * 390), y, size, size * 2.4);
     ctx.fillRect(480 + (70 + p * 390) - size, y, size, size * 2.4);
   }
@@ -175,11 +175,11 @@ function drawFrame() {
   const bob = Math.sin(t * 5.5) * 2;
   const px = 480;
   const py = 452 + bob;
-  ctx.fillStyle = '#06090a';
+  ctx.fillStyle = '#030303';
   ctx.beginPath();
   ctx.ellipse(px, py + 42, 96, 14, 0, 0, Math.PI * 2);
   ctx.fill();
-  ctx.fillStyle = '#c8f24e';
+  ctx.fillStyle = '#e0e0e0';
   ctx.beginPath();
   ctx.moveTo(px - 82, py + 34);
   ctx.lineTo(px - 44, py - 40);
@@ -187,7 +187,7 @@ function drawFrame() {
   ctx.lineTo(px + 82, py + 34);
   ctx.closePath();
   ctx.fill();
-  ctx.fillStyle = '#9dc934';
+  ctx.fillStyle = '#a6a6a6';
   ctx.beginPath();
   ctx.moveTo(px - 82, py + 34);
   ctx.lineTo(px - 60, py + 34);
@@ -195,7 +195,7 @@ function drawFrame() {
   ctx.lineTo(px - 44, py - 40);
   ctx.closePath();
   ctx.fill();
-  ctx.fillStyle = '#0e1517';
+  ctx.fillStyle = '#0b0b0b';
   ctx.beginPath();
   ctx.moveTo(px - 30, py - 26);
   ctx.lineTo(px + 30, py - 26);
@@ -203,20 +203,20 @@ function drawFrame() {
   ctx.lineTo(px - 40, py + 2);
   ctx.closePath();
   ctx.fill();
-  ctx.fillStyle = '#ff7a45';
+  ctx.fillStyle = '#bdbdbd';
   ctx.fillRect(px - 58, py + 18, 26, 9);
   ctx.fillRect(px + 32, py + 18, 26, 9);
-  ctx.fillStyle = '#f2f4ec';
+  ctx.fillStyle = '#f2f2f2';
   ctx.fillRect(px - 5, py - 40, 10, 62);
   // exhaust flicker
-  ctx.fillStyle = '#8fd3ff';
+  ctx.fillStyle = '#eaeaea';
   ctx.globalAlpha = 0.5 + 0.3 * Math.sin(t * 22);
   ctx.fillRect(px - 26, py + 40, 12, 8);
   ctx.fillRect(px + 14, py + 40, 12, 8);
   ctx.globalAlpha = 1;
 
   // Speed streaks
-  ctx.fillStyle = '#c8f24e';
+  ctx.fillStyle = '#e0e0e0';
   for (let i = 0; i < 4; i += 1) {
     const p = (i / 4 + t * 1.1) % 1;
     const y = 320 + p * 190;
@@ -229,20 +229,20 @@ function drawFrame() {
   // HUD (kept clear of the app's own overlays: top-left tag, top-right chip,
   // bottom-left stage info bar)
   ctx.textBaseline = 'middle';
-  ctx.fillStyle = 'rgba(7, 9, 6, 0.72)';
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.78)';
   ctx.beginPath();
   ctx.roundRect(W - 258, 84, 164, 42, 12);
   ctx.fill();
-  ctx.fillStyle = '#c8f24e';
+  ctx.fillStyle = '#e0e0e0';
   ctx.font = '700 18px "JetBrains Mono", monospace';
   ctx.fillText('BLOCK 04821', W - 244, 106);
 
   // Kept above the app's bottom overlay bar (stage info + hash chip).
-  ctx.fillStyle = 'rgba(7, 9, 6, 0.72)';
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.78)';
   ctx.beginPath();
   ctx.roundRect(W - 264, H - 122, 238, 56, 12);
   ctx.fill();
-  ctx.fillStyle = '#f2f4ec';
+  ctx.fillStyle = '#f2f2f2';
   ctx.font = '700 24px "JetBrains Mono", monospace';
   ctx.fillText('GAS 14 GWEI', W - 246, H - 93);
 

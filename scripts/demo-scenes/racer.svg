@@ -1,31 +1,31 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720" width="1280" height="720">
   <!-- sky -->
-  <rect width="1280" height="300" fill="#102633"/>
-  <rect y="300" width="1280" height="130" fill="#17394a"/>
-  <rect y="430" width="1280" height="60" fill="#1d4658"/>
+  <rect width="1280" height="300" fill="#0b0b0b"/>
+  <rect y="300" width="1280" height="130" fill="#121212"/>
+  <rect y="430" width="1280" height="60" fill="#181818"/>
   <!-- sun -->
-  <circle cx="880" cy="238" r="118" fill="#ff7a45"/>
-  <rect x="760" y="222" width="240" height="10" fill="#102633"/>
-  <rect x="760" y="246" width="240" height="14" fill="#102633"/>
-  <rect x="760" y="274" width="240" height="18" fill="#102633"/>
+  <circle cx="880" cy="238" r="118" fill="#dedede"/>
+  <rect x="760" y="222" width="240" height="10" fill="#0b0b0b"/>
+  <rect x="760" y="246" width="240" height="14" fill="#0b0b0b"/>
+  <rect x="760" y="274" width="240" height="18" fill="#0b0b0b"/>
   <!-- clouds -->
-  <g fill="#1d3f4f">
+  <g fill="#232323">
     <rect x="110" y="120" width="230" height="20" rx="10"/>
     <rect x="170" y="150" width="150" height="16" rx="8"/>
     <rect x="1020" y="90" width="180" height="18" rx="9"/>
     <rect x="1060" y="118" width="110" height="14" rx="7"/>
   </g>
   <!-- sun reflection on sea -->
-  <g fill="#ff7a45">
+  <g fill="#e0e0e0">
     <rect x="800" y="322" width="160" height="9" rx="4.5" opacity="0.8"/>
     <rect x="822" y="346" width="116" height="8" rx="4" opacity="0.55"/>
     <rect x="842" y="368" width="76" height="7" rx="3.5" opacity="0.35"/>
   </g>
   <!-- far coast -->
-  <polygon points="0,360 220,320 330,372 0,400" fill="#0d1f29"/>
-  <polygon points="1280,352 1050,330 980,376 1280,398" fill="#0d1f29"/>
+  <polygon points="0,360 220,320 330,372 0,400" fill="#111111"/>
+  <polygon points="1280,352 1050,330 980,376 1280,398" fill="#111111"/>
   <!-- palms left -->
-  <g fill="#0b171d">
+  <g fill="#0d0d0d">
     <rect x="196" y="300" width="14" height="190" rx="6"/>
     <path d="M203 304 Q150 268 96 296 Q152 290 203 316 Z"/>
     <path d="M203 304 Q256 262 312 292 Q252 288 203 316 Z"/>
@@ -33,7 +33,7 @@
     <path d="M203 302 Q228 248 282 244 Q232 268 212 308 Z"/>
   </g>
   <!-- palms right -->
-  <g fill="#0b171d">
+  <g fill="#0d0d0d">
     <rect x="1054" y="288" width="14" height="200" rx="6"/>
     <path d="M1061 292 Q1008 256 954 284 Q1010 278 1061 304 Z"/>
     <path d="M1061 292 Q1114 250 1170 280 Q1110 276 1061 304 Z"/>
@@ -41,63 +41,63 @@
     <path d="M1061 290 Q1086 236 1140 232 Q1090 256 1070 296 Z"/>
   </g>
   <!-- road -->
-  <polygon points="0,720 392,400 888,400 1280,720" fill="#12181b"/>
-  <polygon points="0,720 392,400 408,400 60,720" fill="#1c2428"/>
-  <polygon points="1280,720 888,400 872,400 1220,720" fill="#1c2428"/>
+  <polygon points="0,720 392,400 888,400 1280,720" fill="#101010"/>
+  <polygon points="0,720 392,400 408,400 60,720" fill="#252525"/>
+  <polygon points="1280,720 888,400 872,400 1220,720" fill="#252525"/>
   <!-- road edge stripes -->
-  <polygon points="88,720 412,400 424,400 136,720" fill="#c8f24e"/>
-  <polygon points="1192,720 868,400 856,400 1144,720" fill="#c8f24e"/>
+  <polygon points="88,720 412,400 424,400 136,720" fill="#e8e8e8"/>
+  <polygon points="1192,720 868,400 856,400 1144,720" fill="#e8e8e8"/>
   <!-- lane dashes -->
-  <g fill="#e9ecdf">
+  <g fill="#ededed">
     <polygon points="600,690 626,690 628,650 604,650"/>
     <polygon points="610,600 630,600 633,566 615,566"/>
     <polygon points="620,522 636,522 638,494 623,494"/>
     <polygon points="627,458 639,458 641,436 629,436"/>
   </g>
   <!-- guard rail left -->
-  <g fill="#263238">
+  <g fill="#333333">
     <rect x="250" y="470" width="16" height="70"/>
     <rect x="150" y="540" width="20" height="95"/>
     <rect x="40" y="620" width="24" height="100"/>
   </g>
   <!-- car shadow -->
-  <ellipse cx="668" cy="606" rx="208" ry="18" fill="#090c0e"/>
+  <ellipse cx="668" cy="606" rx="208" ry="18" fill="#050505"/>
   <!-- car -->
   <g>
     <!-- rear wing -->
-    <path d="M842 462 L930 452 L934 470 L846 482 Z" fill="#12181b"/>
-    <rect x="878" y="470" width="12" height="40" fill="#12181b"/>
+    <path d="M842 462 L930 452 L934 470 L846 482 Z" fill="#171717"/>
+    <rect x="878" y="470" width="12" height="40" fill="#171717"/>
     <!-- body -->
-    <path d="M492 566 Q500 520 566 508 L664 470 Q734 448 798 468 L872 498 Q924 512 930 560 L912 584 Q744 608 508 592 Z" fill="#ff6b3d"/>
-    <path d="M512 560 Q634 580 914 562 L912 584 Q744 606 508 592 Z" fill="#d9512a"/>
+    <path d="M492 566 Q500 520 566 508 L664 470 Q734 448 798 468 L872 498 Q924 512 930 560 L912 584 Q744 608 508 592 Z" fill="#d0d0d0"/>
+    <path d="M512 560 Q634 580 914 562 L912 584 Q744 606 508 592 Z" fill="#8f8f8f"/>
     <!-- window -->
-    <path d="M618 504 L676 478 Q726 464 770 482 L806 502 Q712 512 618 522 Z" fill="#0d1a20"/>
-    <path d="M694 478 L688 514" stroke="#ff6b3d" stroke-width="8"/>
+    <path d="M618 504 L676 478 Q726 464 770 482 L806 502 Q712 512 618 522 Z" fill="#0a0a0a"/>
+    <path d="M694 478 L688 514" stroke="#d0d0d0" stroke-width="8"/>
     <!-- headlight -->
-    <path d="M880 520 Q908 524 916 542 L880 548 Z" fill="#ffe9a8"/>
+    <path d="M880 520 Q908 524 916 542 L880 548 Z" fill="#ffffff"/>
     <!-- stripe -->
-    <path d="M540 546 Q700 532 892 536 L894 548 Q700 546 536 558 Z" fill="#f2f4ec"/>
+    <path d="M540 546 Q700 532 892 536 L894 548 Q700 546 536 558 Z" fill="#f2f2f2"/>
     <!-- wheels -->
-    <circle cx="576" cy="590" r="46" fill="#090c0e"/>
-    <circle cx="576" cy="590" r="24" fill="#2a3438"/>
-    <circle cx="576" cy="590" r="9" fill="#c8f24e"/>
-    <circle cx="846" cy="590" r="46" fill="#090c0e"/>
-    <circle cx="846" cy="590" r="24" fill="#2a3438"/>
-    <circle cx="846" cy="590" r="9" fill="#c8f24e"/>
+    <circle cx="576" cy="590" r="46" fill="#050505"/>
+    <circle cx="576" cy="590" r="24" fill="#3a3a3a"/>
+    <circle cx="576" cy="590" r="9" fill="#e8e8e8"/>
+    <circle cx="846" cy="590" r="46" fill="#050505"/>
+    <circle cx="846" cy="590" r="24" fill="#3a3a3a"/>
+    <circle cx="846" cy="590" r="9" fill="#e8e8e8"/>
   </g>
   <!-- speed streaks -->
-  <g fill="#c8f24e">
+  <g fill="#e0e0e0">
     <rect x="286" y="486" width="150" height="8" rx="4" opacity="0.9"/>
     <rect x="216" y="516" width="96" height="7" rx="3.5" opacity="0.6"/>
     <rect x="330" y="544" width="72" height="6" rx="3" opacity="0.4"/>
   </g>
-  <g fill="#f2f4ec">
+  <g fill="#f2f2f2">
     <rect x="170" y="470" width="80" height="6" rx="3" opacity="0.35"/>
     <rect x="120" y="502" width="52" height="5" rx="2.5" opacity="0.25"/>
   </g>
   <!-- foreground barrier -->
-  <polygon points="0,660 296,660 318,720 0,720" fill="#0b1215"/>
-  <g fill="#c8f24e">
+  <polygon points="0,660 296,660 318,720 0,720" fill="#0a0a0a"/>
+  <g fill="#e8e8e8">
     <polygon points="34,664 74,664 56,716 16,716"/>
     <polygon points="118,664 158,664 140,716 100,716"/>
     <polygon points="202,664 242,664 224,716 184,716"/>

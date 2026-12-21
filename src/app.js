@@ -723,6 +723,8 @@ function updateChrome() {
 
   $('#tbPage').textContent = state.view === 'settings' ? 'Settings' : 'Clips';
   $('#navClipCount').textContent = String(state.clips.length);
+  const ledgerIndex = $('#sideIndex');
+  if (ledgerIndex) ledgerIndex.textContent = String(state.clips.length).padStart(3, '0');
   $('#clipCountLabel').textContent = `${state.clips.length} clip${state.clips.length === 1 ? '' : 's'} saved`;
 
   // Terminal ticker + capture target chip
@@ -775,7 +777,7 @@ function updateChrome() {
 
   // State line
   $('#bufferState').textContent = buffering ? 'Buffering' : starting ? 'Starting' : error ? 'Stopped' : 'Idle';
-  $('#bufferState').style.color = buffering ? 'var(--accent)' : error ? 'var(--danger)' : 'var(--text)';
+  $('#bufferState').style.color = buffering ? 'var(--accent)' : error ? 'var(--white)' : 'var(--text)';
 
   // Clip length
   setSegmented($('#clipLengthSeg'), 'seconds', s.clipLength);

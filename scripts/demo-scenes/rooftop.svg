@@ -1,19 +1,19 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720" width="1280" height="720">
-  <rect width="1280" height="720" fill="#0a161d"/>
+  <rect width="1280" height="720" fill="#080808"/>
   <!-- stars -->
-  <g fill="#d9e6d2">
+  <g fill="#dcdcdc">
     <circle cx="90" cy="70" r="2"/><circle cx="210" cy="132" r="1.6"/><circle cx="340" cy="58" r="2"/>
     <circle cx="455" cy="180" r="1.4"/><circle cx="610" cy="92" r="1.8"/><circle cx="720" cy="40" r="1.4"/>
     <circle cx="840" cy="120" r="1.6"/><circle cx="1160" cy="70" r="2"/><circle cx="1210" cy="230" r="1.5"/>
     <circle cx="160" cy="240" r="1.4"/><circle cx="540" cy="250" r="1.3"/><circle cx="1090" cy="310" r="1.5"/>
   </g>
   <!-- moon -->
-  <circle cx="1010" cy="168" r="128" fill="none" stroke="#17323d" stroke-width="2"/>
-  <circle cx="1010" cy="168" r="94" fill="#c8f24e"/>
-  <circle cx="982" cy="140" r="15" fill="#b6e03e"/>
-  <circle cx="1042" cy="198" r="9" fill="#b6e03e"/>
+  <circle cx="1010" cy="168" r="128" fill="none" stroke="#2c2c2c" stroke-width="2"/>
+  <circle cx="1010" cy="168" r="94" fill="#e6e6e6"/>
+  <circle cx="982" cy="140" r="15" fill="#c4c4c4"/>
+  <circle cx="1042" cy="198" r="9" fill="#c4c4c4"/>
   <!-- far skyline -->
-  <g fill="#0f2530">
+  <g fill="#111111">
     <rect x="0" y="360" width="120" height="360"/><rect x="130" y="300" width="96" height="420"/>
     <rect x="250" y="390" width="130" height="330"/><rect x="400" y="330" width="80" height="390"/>
     <rect x="520" y="420" width="110" height="300"/><rect x="660" y="350" width="90" height="370"/>
@@ -21,14 +21,14 @@
     <rect x="1070" y="420" width="100" height="300"/><rect x="1190" y="370" width="90" height="350"/>
   </g>
   <!-- mid skyline -->
-  <g fill="#132c37">
+  <g fill="#181818">
     <rect x="40" y="440" width="150" height="280"/><rect x="215" y="405" width="110" height="315"/>
     <rect x="345" y="455" width="140" height="265"/><rect x="510" y="430" width="120" height="290"/>
     <rect x="650" y="465" width="150" height="255"/><rect x="830" y="430" width="120" height="290"/>
     <rect x="975" y="455" width="150" height="265"/><rect x="1150" y="440" width="130" height="280"/>
   </g>
   <!-- lit windows -->
-  <g fill="#c8f24e">
+  <g fill="#ededed">
     <rect x="66" y="466" width="14" height="10"/><rect x="96" y="466" width="14" height="10"/><rect x="66" y="494" width="14" height="10"/>
     <rect x="243" y="432" width="12" height="9"/><rect x="272" y="456" width="12" height="9"/><rect x="243" y="486" width="12" height="9"/>
     <rect x="378" y="480" width="14" height="10"/><rect x="410" y="506" width="14" height="10"/><rect x="378" y="532" width="14" height="10"/>
@@ -38,60 +38,60 @@
     <rect x="1006" y="480" width="14" height="10"/><rect x="1038" y="506" width="14" height="10"/><rect x="1006" y="532" width="14" height="10"/>
     <rect x="1180" y="468" width="14" height="10"/><rect x="1210" y="494" width="14" height="10"/><rect x="1180" y="522" width="14" height="10"/>
   </g>
-  <g fill="#3d6b52">
+  <g fill="#565656">
     <rect x="118" y="494" width="14" height="10"/><rect x="420" y="480" width="14" height="10"/><rect x="742" y="492" width="14" height="10"/>
     <rect x="1062" y="506" width="14" height="10"/><rect x="286" y="432" width="12" height="9"/><rect x="588" y="456" width="12" height="9"/>
   </g>
   <!-- foreground roof left -->
-  <polygon points="0,520 470,520 520,720 0,720" fill="#0c1215"/>
-  <rect x="0" y="516" width="470" height="6" fill="#1d2b2f"/>
-  <rect x="70" y="430" width="130" height="90" rx="4" fill="#111a1d"/>
-  <rect x="86" y="446" width="44" height="44" rx="3" fill="#1b2a2e"/>
-  <circle cx="159" cy="468" r="18" fill="#1b2a2e"/>
-  <rect x="250" y="470" width="70" height="50" rx="4" fill="#111a1d"/>
+  <polygon points="0,520 470,520 520,720 0,720" fill="#0c0c0c"/>
+  <rect x="0" y="516" width="470" height="6" fill="#2e2e2e"/>
+  <rect x="70" y="430" width="130" height="90" rx="4" fill="#151515"/>
+  <rect x="86" y="446" width="44" height="44" rx="3" fill="#242424"/>
+  <circle cx="159" cy="468" r="18" fill="#242424"/>
+  <rect x="250" y="470" width="70" height="50" rx="4" fill="#151515"/>
   <!-- foreground roof right -->
-  <polygon points="780,486 1280,486 1280,720 730,720" fill="#0e1619"/>
-  <rect x="780" y="482" width="500" height="6" fill="#c8f24e"/>
-  <rect x="1010" y="392" width="150" height="94" rx="4" fill="#121c1f"/>
-  <rect x="1028" y="410" width="48" height="48" rx="3" fill="#1c2c30"/>
-  <circle cx="1118" cy="434" r="20" fill="#1c2c30"/>
-  <rect x="900" y="540" width="16" height="120" fill="#0a1113"/>
-  <rect x="1216" y="540" width="16" height="100" fill="#0a1113"/>
+  <polygon points="780,486 1280,486 1280,720 730,720" fill="#0e0e0e"/>
+  <rect x="780" y="482" width="500" height="6" fill="#e8e8e8"/>
+  <rect x="1010" y="392" width="150" height="94" rx="4" fill="#161616"/>
+  <rect x="1028" y="410" width="48" height="48" rx="3" fill="#262626"/>
+  <circle cx="1118" cy="434" r="20" fill="#262626"/>
+  <rect x="900" y="540" width="16" height="120" fill="#0a0a0a"/>
+  <rect x="1216" y="540" width="16" height="100" fill="#0a0a0a"/>
   <!-- motion streaks -->
-  <g fill="#c8f24e">
+  <g fill="#e0e0e0">
     <rect x="338" y="300" width="96" height="8" rx="4" opacity="0.85"/>
     <rect x="386" y="330" width="66" height="7" rx="3.5" opacity="0.55"/>
     <rect x="300" y="356" width="54" height="6" rx="3" opacity="0.35"/>
   </g>
-  <g fill="#f2f4ec">
+  <g fill="#f2f2f2">
     <rect x="350" y="420" width="58" height="6" rx="3" opacity="0.3"/>
     <rect x="392" y="446" width="34" height="5" rx="2.5" opacity="0.2"/>
   </g>
   <!-- runner -->
   <g>
     <!-- back leg -->
-    <path d="M636 444 L688 470 L724 446" fill="none" stroke="#0a0e10" stroke-width="24" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M636 444 L688 470 L724 446" fill="none" stroke="#0e0e0e" stroke-width="24" stroke-linecap="round" stroke-linejoin="round"/>
     <!-- front leg -->
-    <path d="M642 446 L606 482 L558 472" fill="none" stroke="#10161a" stroke-width="26" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M642 446 L606 482 L558 472" fill="none" stroke="#141414" stroke-width="26" stroke-linecap="round" stroke-linejoin="round"/>
     <!-- shoe -->
-    <path d="M548 468 L576 476 L576 490 L542 482 Z" fill="#e8ebdf"/>
-    <path d="M720 438 L746 448 L740 462 L712 452 Z" fill="#e8ebdf"/>
+    <path d="M548 468 L576 476 L576 490 L542 482 Z" fill="#e8e8e8"/>
+    <path d="M720 438 L746 448 L740 462 L712 452 Z" fill="#e8e8e8"/>
     <!-- back arm -->
-    <path d="M622 392 L588 404 L580 430" fill="none" stroke="#10161a" stroke-width="20" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M622 392 L588 404 L580 430" fill="none" stroke="#141414" stroke-width="20" stroke-linecap="round" stroke-linejoin="round"/>
     <!-- torso -->
-    <path d="M604 392 Q636 360 676 384 L664 448 Q630 462 606 446 Z" fill="#c8f24e"/>
-    <path d="M626 390 L660 450" fill="none" stroke="#9cc933" stroke-width="6" stroke-linecap="round"/>
+    <path d="M604 392 Q636 360 676 384 L664 448 Q630 462 606 446 Z" fill="#dadada"/>
+    <path d="M626 390 L660 450" fill="none" stroke="#a8a8a8" stroke-width="6" stroke-linecap="round"/>
     <!-- front arm -->
-    <path d="M666 392 L708 366 L742 380" fill="none" stroke="#dfe3d4" stroke-width="20" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M666 392 L708 366 L742 380" fill="none" stroke="#d6d6d6" stroke-width="20" stroke-linecap="round" stroke-linejoin="round"/>
     <!-- head -->
-    <circle cx="664" cy="350" r="24" fill="#f1d4b8"/>
-    <path d="M642 346 Q646 318 676 322 Q696 326 692 352 Q676 338 642 346 Z" fill="#10161a"/>
-    <rect x="678" y="346" width="18" height="7" rx="3.5" fill="#10161a"/>
+    <circle cx="664" cy="350" r="24" fill="#c8c8c8"/>
+    <path d="M642 346 Q646 318 676 322 Q696 326 692 352 Q676 338 642 346 Z" fill="#141414"/>
+    <rect x="678" y="346" width="18" height="7" rx="3.5" fill="#141414"/>
     <!-- backpack -->
-    <path d="M598 398 Q582 392 580 412 L590 440 Q606 438 612 418 Z" fill="#ff7a45"/>
+    <path d="M598 398 Q582 392 580 412 L590 440 Q606 438 612 418 Z" fill="#9a9a9a"/>
   </g>
   <!-- ledge shadow / lines -->
-  <g stroke="#1b2a2e" stroke-width="3">
+  <g stroke="#242424" stroke-width="3">
     <line x1="0" y1="600" x2="480" y2="600"/>
     <line x1="770" y1="620" x2="1280" y2="620"/>
   </g>

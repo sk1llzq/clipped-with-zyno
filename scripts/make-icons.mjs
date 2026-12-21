@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * Draws the Zyno app/tray icons as PNG files with no image dependencies.
- * Brand mark: lime rounded tile with a bold cut-out Z.
+ * Brand mark: silver rounded tile with a bold cut-out Z.
  */
 
 import fs from 'node:fs';
@@ -43,8 +43,8 @@ function mix(a, b, t) {
 function renderIcon(size) {
   const SS = 4;
   const scale = 40 / size;
-  const tile = [200, 242, 78]; // #c8f24e
-  const ink = [13, 16, 10]; // #0d100a
+  const tile = [237, 237, 237]; // #ededed
+  const ink = [6, 6, 6]; // #060606
   const pixels = Buffer.alloc(size * size * 4);
   for (let py = 0; py < size; py += 1) {
     for (let px = 0; px < size; px += 1) {

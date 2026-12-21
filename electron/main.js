@@ -504,7 +504,7 @@ function createWindow() {
     minHeight,
     show: false,
     title: APP_NAME,
-    backgroundColor: '#05070a',
+    backgroundColor: '#060606',
     icon: iconPath,
     autoHideMenuBar: true,
     webPreferences: {
@@ -521,7 +521,7 @@ function createWindow() {
     windowOptions.trafficLightPosition = { x: 18, y: 13 };
   } else {
     windowOptions.titleBarStyle = 'hidden';
-    windowOptions.titleBarOverlay = { color: '#05070a', symbolColor: '#8b97a8', height: 40 };
+    windowOptions.titleBarOverlay = { color: '#060606', symbolColor: '#979797', height: 40 };
   }
 
   win = new BrowserWindow(windowOptions);

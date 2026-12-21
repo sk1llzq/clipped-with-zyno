@@ -14,7 +14,7 @@ with one key press — no editing, no re-encoding, no waiting.
 - **Live preview with an off switch** — off by default. While the buffer runs, preview frames come from the buffer itself, so the preview costs almost nothing. It never goes into clips.
 - **Your clips folder** — change where clips are saved at any time. Zyno works only with its own `Zyno ...mp4` files in that folder.
 - **Clip library** — play, show in folder or delete clips inside the app.
-- **Dark terminal look** — deep navy panels, lime and cyan accents, monospace data tags, no gradients. Fonts are bundled, so it works offline.
+- **Monochrome terminal look** — pure black, grey, silver and white. Sharp corners, hairline borders, monospace data tags, candlestick art and no gradients. Fonts are bundled, so it works offline.
 - **Lightweight** — no framework, no bundler, no background services. One window, one FFmpeg process while the buffer runs, and nothing else.
 - **Tray + global shortcut** — close the window and Zyno keeps running in the tray, so the shortcut still works while you play.
 
@@ -26,7 +26,7 @@ with one key press — no editing, no re-encoding, no waiting.
 - The live preview no longer grabs all screens 7 times a second. It starts off (also after updating from 1.0.x), reads frames from the buffer while recording, and uses a slow snapshot when the buffer is off.
 - Buffer playlist is capped and old temp segments are cleaned from disk, so long sessions stay small. Saving a clip stays fast and ends at the moment you press the key, even after the playlist is full.
 - While the buffer runs, the tag next to the encoder shows the capture path: `DXGI` (Desktop Duplication), `GDI`, `GDI WIN` (window), `X11` or `AVF`.
-- New dark crypto-terminal interface: ticker bar, hex tags, block-style panels, restyled demo scene.
+- New monochrome crypto-terminal interface: black, grey, silver and white only. Ticker bar, ledger card with session hash and vault index, hex clip tags, candle-feed art, sharp corners and restyled mono demo scenes.
 
 ## Download the Windows app (.exe)
 
@@ -137,7 +137,7 @@ electron/          desktop app (main process, preload bridge, capture engine)
   settings.js      defaults, validation, save/load
 src/               interface (plain HTML, CSS and ES modules)
   index.html       app shell
-  styles.css       dark terminal theme, no gradients
+  styles.css       monochrome terminal theme, no gradients
   app.js           views, settings form, preview, player, dialogs
   demo.js          simulated bridge for the browser demo
   format.js        formatting and hotkey helpers
