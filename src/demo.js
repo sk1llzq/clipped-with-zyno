@@ -324,7 +324,7 @@ export function createDemoBridge() {
 
   const systemInfo = {
     platform: 'win32',
-    appVersion: '1.1.0',
+    appVersion: '1.1.1',
     ffmpegOk: true,
     ffmpegVersion: 'demo',
     ffmpegError: null,

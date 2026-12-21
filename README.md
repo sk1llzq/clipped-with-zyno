@@ -18,7 +18,10 @@ with one key press — no editing, no re-encoding, no waiting.
 - **Lightweight** — no framework, no bundler, no background services. One window, one FFmpeg process while the buffer runs, and nothing else.
 - **Tray + global shortcut** — close the window and Zyno keeps running in the tray, so the shortcut still works while you play.
 
-## What is new in 1.1.0
+## What is new in 1.1.1
+
+- **Startup fix** — the window now opens right away. FFmpeg checks used to run before the window existed and could hold it back for many seconds, which looked like nothing happened. They now run after the window is on screen.
+- If Zyno still does not open, read `%APPDATA%\Zyno\zyno-startup.log` (created on every start) and send the last lines. Check Task Manager for a hidden `Zyno` process too, then end it.
 
 - Screen and window picker (Clips screen → **Capture source**), with a refresh button for the window list.
 - Primary-screen capture on Windows now uses Desktop Duplication, which is much lighter than the old GDI grab. Zyno falls back to GDI on its own, and also falls back to CPU x264 if a hardware encoder fails to start.
@@ -34,8 +37,8 @@ A prebuilt 64-bit Windows program is in the `dist/` folder:
 
 | File | What it is |
 | --- | --- |
-| `dist/Zyno-Portable-1.1.0.exe` | Single-file app. Double-click it, no install. |
-| `dist/Zyno-Setup-1.1.0.exe` | Installer, built with `npm run dist:setup` (Start menu and desktop shortcut). |
+| `dist/Zyno-Portable-1.1.1.exe` | Single-file app. Double-click it, no install. |
+| `dist/Zyno-Setup-1.1.1.exe` | Installer, built with `npm run dist:setup` (Start menu and desktop shortcut). |
 
 FFmpeg is inside the exe, so nothing else needs to be installed.
 
@@ -59,8 +62,8 @@ npm start
 ### Build the .exe yourself
 
 ```bash
-npm run dist        # single-file Zyno-Portable-1.1.0.exe (Windows or Linux)
-npm run dist:setup  # Zyno-Setup-1.1.0.exe installer (Windows; Linux needs wine)
+npm run dist        # single-file Zyno-Portable-1.1.1.exe (Windows or Linux)
+npm run dist:setup  # Zyno-Setup-1.1.1.exe installer (Windows; Linux needs wine)
 npm run dist:dir    # unpacked folder dist/win-unpacked/Zyno.exe
 ```
 
@@ -92,6 +95,7 @@ The microphone works on all three systems with no extra tools.
 - **Where clips go** — by default `Videos/Zyno` (`~/Videos/Zyno` on Linux/macOS). Change it in Settings → Vault.
 - **Preview** — off by default. While the buffer runs, Zyno reads one JPEG frame from the newest buffer segment about once a second; while the buffer is off it takes a slow screen or window snapshot. Preview frames are never written to disk or added to clips.
 - **Disk use** — the replay buffer is a set of 1-second temp files in the app data folder (`buffer/`). They are trimmed to the clip length plus about 30 seconds, removed when the buffer stops, and removed again when Zyno quits (or on the next start if Windows still had a file open).
+- **Window does not show** — Zyno writes a startup log to `%APPDATA%\Zyno\zyno-startup.log` on Windows (`~/.config/Zyno/` on Linux, `~/Library/Application Support/Zyno/` on macOS). If a hidden Zyno is already running, a new start only asks it to show its window; end the old process in Task Manager and start again.
 
 ## How it works
 

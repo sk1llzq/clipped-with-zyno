@@ -3,6 +3,7 @@
 const { app, BrowserWindow, ipcMain, dialog, shell, globalShortcut, Tray, Menu, nativeImage, Notification, desktopCapturer, screen, protocol } = require('electron');
 const fs = require('node:fs');
 const fsp = require('node:fs/promises');
+const os = require('node:os');
 const path = require('node:path');
 const { Readable } = require('node:stream');
 
@@ -70,6 +71,37 @@ const clipsCache = new Map();
 
 let hotkeyOk = true;
 let hotkeyError = null;
+
+// ---------------------------------------------------------------------------
+// Startup log (helps when the window does not appear on a user's PC)
+// ---------------------------------------------------------------------------
+
+let logFile = '';
+
+function initLog() {
+  if (logFile) return;
+  try {
+    const dir = app.isReady() ? app.getPath('userData') : path.join(process.env.APPDATA || os.tmpdir(), APP_NAME);
+    fs.mkdirSync(dir, { recursive: true });
+    logFile = path.join(dir, 'zyno-startup.log');
+    try {
+      if (fs.statSync(logFile).size > 512 * 1024) fs.writeFileSync(logFile, '');
+    } catch {
+      // first run
+    }
+  } catch {
+    logFile = '';
+  }
+}
+
+function logLine(message) {
+  if (!logFile) return;
+  try {
+    fs.appendFileSync(logFile, `[${new Date().toISOString()}] ${message}\n`);
+  } catch {
+    // logging must never stop the app
+  }
+}
 
 // ---------------------------------------------------------------------------
 // Small helpers
@@ -311,7 +343,7 @@ function engineDisplayInfo() {
 
 async function refreshDevices() {
   try {
-    const result = await listDevices(ffmpegPath, process.platform, caps);
+    const result = await listDevices(ffmpegPath, process.platform, caps || undefined);
     deviceCache = {
       microphones: result.microphones || [],
       systemAudio: result.systemAudio || [],
@@ -450,8 +482,8 @@ function tryRegisterHotkey(accel) {
 }
 
 async function requestSaveFromHotkey() {
-  if (!engine) return;
-  const st = engine.getStatus();
+  const eng = ensureEngine();
+  const st = eng.getStatus();
   if (st.state !== 'buffering') {
     const message =
       st.state === 'error'
@@ -466,7 +498,7 @@ async function requestSaveFromHotkey() {
     return;
   }
   try {
-    await engine.saveClip({});
+    await eng.saveClip({});
   } catch (err) {
     const message = (err && err.message) || 'Could not save the clip.';
     if (win && !win.isDestroyed() && win.isVisible()) {
@@ -502,7 +534,7 @@ function createWindow() {
     height,
     minWidth,
     minHeight,
-    show: false,
+    show: true,
     title: APP_NAME,
     backgroundColor: '#060606',
     icon: iconPath,
@@ -525,9 +557,11 @@ function createWindow() {
   }
 
   win = new BrowserWindow(windowOptions);
-  win.loadFile(path.join(__dirname, '..', 'src', 'index.html'));
-  win.once('ready-to-show', () => {
-    win.show();
+  logLine('window created');
+  win.once('ready-to-show', () => logLine('page ready'));
+  win.webContents.on('did-fail-load', (_event, code, desc, url) => logLine(`page failed to load: ${code} ${desc} ${url}`));
+  win.loadFile(path.join(__dirname, '..', 'src', 'index.html')).catch((err) => {
+    logLine(`loadFile failed: ${(err && err.stack) || err}`);
   });
   win.on('close', (event) => {
     if (!isQuitting && settings && settings.closeToTray && tray) {
@@ -576,10 +610,10 @@ function createTray() {
 }
 
 async function toggleBufferFromTray() {
-  if (!engine) return;
   try {
-    if (engine.isActive()) await engine.stop();
-    else await engine.start();
+    const eng = ensureEngine();
+    if (eng.isActive()) await eng.stop();
+    else await eng.start();
   } catch {
     // status event reports the error
   }
@@ -624,20 +658,60 @@ function buildSystemInfo() {
   return {
     platform: process.platform,
     appVersion: app.getVersion(),
-    ffmpegOk: caps.ok,
-    ffmpegVersion: caps.version,
-    ffmpegError: caps.error || null,
+    ffmpegOk: !!(caps && caps.ok),
+    ffmpegVersion: caps ? caps.version : null,
+    ffmpegError: caps ? caps.error || null : null,
     encoders: encoderInfo,
-    hasPulse: caps.hasPulse,
+    hasPulse: !!(caps && caps.hasPulse),
     devicesWarning: deviceCache.warning || null,
     defaultClipLengths: [15, 30, 60, 120],
   };
+}
+
+/**
+ * Create the capture engine lazily. Its constructor probes FFmpeg, which can
+ * take seconds on a cold start, so it must never run before the window is up.
+ */
+function ensureEngine() {
+  if (engine) return engine;
+  engine = new CaptureEngine({
+    ffmpegPath,
+    getSettings: () => settings,
+    bufferDir,
+    thumbDir,
+    display: () => engineDisplayInfo(),
+  });
+
+  engine.on('status', (status) => {
+    broadcastEvent('status', { status: getFullStatus() });
+    updateTray();
+  });
+
+  engine.on('clip', (clip) => {
+    clipsCache.set(clip.id, clip);
+    clipsList = [clip, ...clipsList.filter((c) => c.id !== clip.id)];
+    const full = withUrls(clip);
+    broadcastEvent('clip-saved', { clip: full });
+    const focused = win && !win.isDestroyed() && win.isFocused() && win.isVisible();
+    if (!focused) {
+      const seconds = clip.duration ? `${Math.round(clip.duration)}s ` : '';
+      notify('Clip saved', `${seconds}clip saved to ${settings.storageDir}`);
+    }
+    updateTray();
+  });
+
+  return engine;
 }
 
 /** List devices, scan clips and probe encoders once; cached for the whole run. */
 function startWarmUp() {
   if (!bootReady) {
     bootReady = (async () => {
+      if (!caps) {
+        caps = getCapabilities(ffmpegPath);
+        logLine(`ffmpeg probe ok=${caps.ok} version=${caps.version || 'none'}${caps.error ? ' error=' + caps.error : ''}`);
+      }
+      ensureEngine();
       await Promise.all([refreshDevices(), refreshClips()]);
       await refreshSources().catch(() => {});
       try {
@@ -645,9 +719,32 @@ function startWarmUp() {
       } catch {
         encoderInfo = { available: [], preferred: 'x264', labels: ENCODER_LABELS };
       }
+      logLine('warm-up done');
     })();
   }
   return bootReady;
+}
+
+let warmUpArmed = false;
+
+/** Start warm-up only after the window has painted, so start-up feels instant. */
+function armWarmUp() {
+  if (warmUpArmed) return;
+  warmUpArmed = true;
+  let started = false;
+  const begin = () => {
+    if (started) return;
+    started = true;
+    startWarmUp()
+      .then(() => broadcastEvent('system-info', { systemInfo: buildSystemInfo() }))
+      .catch((err) => logLine(`warm-up failed: ${(err && err.stack) || err}`));
+  };
+  if (win && !win.isDestroyed()) {
+    win.once('ready-to-show', () => setTimeout(begin, 150));
+    win.webContents.once('did-finish-load', () => setTimeout(begin, 400));
+  }
+  const timer = setTimeout(begin, 2000);
+  if (timer.unref) timer.unref();
 }
 
 function registerIpc() {
@@ -669,7 +766,7 @@ function registerIpc() {
 
   ipcMain.handle('capture:start', async () => {
     try {
-      await engine.start();
+      await ensureEngine().start();
       return { ok: true, status: getFullStatus() };
     } catch (err) {
       return { ok: false, error: err.message || 'Could not start the buffer.', status: getFullStatus() };
@@ -678,7 +775,7 @@ function registerIpc() {
 
   ipcMain.handle('capture:stop', async () => {
     try {
-      await engine.stop();
+      await ensureEngine().stop();
       return { ok: true, status: getFullStatus() };
     } catch (err) {
       return { ok: false, error: err.message || 'Could not stop the buffer.', status: getFullStatus() };
@@ -687,7 +784,7 @@ function registerIpc() {
 
   ipcMain.handle('capture:save', async () => {
     try {
-      const clip = await engine.saveClip({});
+      const clip = await ensureEngine().saveClip({});
       return { ok: true, clip: withUrls(clip) };
     } catch (err) {
       return { ok: false, error: err.message || 'Could not save the clip.' };
@@ -821,6 +918,8 @@ function registerIpc() {
 // ---------------------------------------------------------------------------
 
 async function boot() {
+  initLog();
+  logLine(`boot start: Zyno ${app.getVersion()} on ${process.platform} (Electron ${process.versions.electron})`);
   if (process.platform === 'win32') app.setAppUserModelId('com.zyno.clipper');
 
   const root = path.join(__dirname, '..');
@@ -836,36 +935,12 @@ async function boot() {
   settings = loadSettings(settingsFile, app.getPath('videos'));
   persistSettings();
 
+  // Finding FFmpeg is a few file checks. Probing it is slow and waits for warm-up.
   ffmpegPath = resolveFfmpeg();
-  caps = getCapabilities(ffmpegPath);
+  caps = null;
+  logLine(`userData=${userData} ffmpeg=${ffmpegPath}`);
 
   await fsp.mkdir(thumbDir, { recursive: true }).catch(() => {});
-
-  engine = new CaptureEngine({
-    ffmpegPath,
-    getSettings: () => settings,
-    bufferDir,
-    thumbDir,
-    display: () => engineDisplayInfo(),
-  });
-
-  engine.on('status', (status) => {
-    broadcastEvent('status', { status: getFullStatus() });
-    updateTray();
-  });
-
-  engine.on('clip', (clip) => {
-    clipsCache.set(clip.id, clip);
-    clipsList = [clip, ...clipsList.filter((c) => c.id !== clip.id)];
-    const full = withUrls(clip);
-    broadcastEvent('clip-saved', { clip: full });
-    const focused = win && !win.isDestroyed() && win.isFocused() && win.isVisible();
-    if (!focused) {
-      const seconds = clip.duration ? `${Math.round(clip.duration)}s ` : '';
-      notify('Clip saved', `${seconds}clip saved to ${settings.storageDir}`);
-    }
-    updateTray();
-  });
 
   registerMediaProtocol();
   registerIpc();
@@ -876,8 +951,11 @@ async function boot() {
     console.warn('[zyno] Hotkey could not be registered:', hotkeyError);
   }
 
+  // Show the window first. Everything slow (FFmpeg probes, device and clip
+  // scans, the window list) runs after the window is on screen.
   createWindow();
   createTray();
+  logLine('boot ready, window shown');
 
   // Keep the screen list fresh when monitors are plugged in or rearranged.
   try {
@@ -891,21 +969,41 @@ async function boot() {
     // display events are optional
   }
 
-  // Warm caches in the background. Device listing and encoder probing run once.
-  startWarmUp()
-    .then(() => {
-      broadcastEvent('system-info', { systemInfo: buildSystemInfo() });
-    })
-    .catch(() => {});
+  armWarmUp();
 }
+
+process.on('uncaughtException', (err) => {
+  initLog();
+  logLine(`uncaught exception: ${(err && err.stack) || err}`);
+  if (app.isReady()) {
+    try {
+      dialog.showErrorBox('Zyno hit an error', String((err && err.message) || err));
+    } catch {
+      // ignore
+    }
+  } else {
+    app.exit(1);
+  }
+});
+
+process.on('unhandledRejection', (reason) => {
+  initLog();
+  logLine(`unhandled rejection: ${(reason && reason.stack) || reason}`);
+});
 
 const gotLock = app.requestSingleInstanceLock();
 if (!gotLock) {
+  initLog();
+  logLine('another Zyno is already running; asking it to show its window');
   app.quit();
 } else {
-  app.on('second-instance', () => showWindow());
+  app.on('second-instance', () => {
+    logLine('second instance launched; showing the window');
+    showWindow();
+  });
 
   app.whenReady().then(boot).catch((err) => {
+    logLine(`boot failed: ${(err && err.stack) || err}`);
     console.error('[zyno] Boot failed:', err);
     dialog.showErrorBox('Zyno could not start', String((err && err.stack) || err));
     app.quit();
