@@ -26,7 +26,7 @@ function defaultSettings(videosDir) {
     capture: { mode: 'screen', screenId: 'primary', windowTitle: '', windowApp: '' },
     // The live preview adds work while you play, so it starts off.
     preview: { enabled: false },
-    closeToTray: true,
+    closeToTray: false,
   };
 }
 

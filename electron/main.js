@@ -6,6 +6,7 @@ const fsp = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
 const { Readable } = require('node:stream');
+const { spawnSync } = require('node:child_process');
 
 const {
   resolveFfmpeg,
@@ -81,7 +82,13 @@ let logFile = '';
 function initLog() {
   if (logFile) return;
   try {
-    const dir = app.isReady() ? app.getPath('userData') : path.join(process.env.APPDATA || os.tmpdir(), APP_NAME);
+    let dir = '';
+    try {
+      dir = app.getPath('userData');
+    } catch {
+      dir = '';
+    }
+    if (!dir) dir = path.join(process.env.APPDATA || os.tmpdir(), APP_NAME);
     fs.mkdirSync(dir, { recursive: true });
     logFile = path.join(dir, 'zyno-startup.log');
     try {
@@ -102,6 +109,39 @@ function logLine(message) {
     // logging must never stop the app
   }
 }
+
+// The running copy writes this file when a new start asks it to show its
+// window. A new copy waits for it, so it can tell a live Zyno from an old,
+// hidden one that does not answer.
+function ackFilePath() {
+  if (!logFile) initLog();
+  if (!logFile) return '';
+  return path.join(path.dirname(logFile), 'instance-ack');
+}
+
+function writeAckTime() {
+  try {
+    const file = ackFilePath();
+    if (file) fs.writeFileSync(file, String(Date.now()));
+  } catch {
+    // the handshake is optional
+  }
+}
+
+function readAckTime() {
+  try {
+    const file = ackFilePath();
+    if (!file) return 0;
+    return Number(fs.readFileSync(file, 'utf8')) || 0;
+  } catch {
+    return 0;
+  }
+}
+
+// Log from the first line of the process, so a start that dies early still
+// leaves a trace on disk.
+initLog();
+logLine(`process start: pid=${process.pid} exe=${process.execPath} argv=${process.argv.slice(1).join(' ')}`);
 
 // ---------------------------------------------------------------------------
 // Small helpers
@@ -991,14 +1031,58 @@ process.on('unhandledRejection', (reason) => {
   logLine(`unhandled rejection: ${(reason && reason.stack) || reason}`);
 });
 
-const gotLock = app.requestSingleInstanceLock();
-if (!gotLock) {
+function sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+async function waitForAck(askedAt, timeoutMs) {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    if (readAckTime() >= askedAt) return true;
+    await sleep(120);
+  }
+  return readAckTime() >= askedAt;
+}
+
+/** Close old Zyno processes (not this one) that cannot show their window. */
+function killOtherInstances() {
+  if (process.platform !== 'win32') return;
+  try {
+    const res = spawnSync('taskkill', ['/F', '/IM', 'Zyno.exe', '/FI', `PID ne ${process.pid}`], {
+      encoding: 'utf8',
+      timeout: 5000,
+      windowsHide: true,
+    });
+    const out = `${res.stdout || ''} ${res.stderr || ''}`.replace(/\s+/g, ' ').trim();
+    logLine(`taskkill status=${res.status} ${out}`);
+  } catch (err) {
+    logLine(`taskkill failed: ${(err && err.message) || err}`);
+  }
+}
+
+/** A second start: ask the running Zyno to show itself; if it cannot, replace it. */
+async function handleSecondLaunch() {
   initLog();
   logLine('another Zyno is already running; asking it to show its window');
-  app.quit();
-} else {
+  const askedAt = Date.now() - 100;
+  const answered = await waitForAck(askedAt, 1500);
+  if (answered) {
+    logLine('the running Zyno answered; closing this copy');
+    app.quit();
+    return;
+  }
+  logLine('the running Zyno did not answer; closing it and opening a new window');
+  killOtherInstances();
+  await sleep(600);
+  const lockAgain = app.requestSingleInstanceLock();
+  logLine(`lock after closing the old instance: ${lockAgain}`);
+  startPrimary();
+}
+
+function startPrimary() {
   app.on('second-instance', () => {
     logLine('second instance launched; showing the window');
+    writeAckTime();
     showWindow();
   });
 
@@ -1046,5 +1130,16 @@ if (!gotLock) {
       }
       tray = null;
     }
+  });
+}
+
+const gotLock = app.requestSingleInstanceLock();
+logLine(`single instance lock: ${gotLock}`);
+if (gotLock) {
+  startPrimary();
+} else {
+  handleSecondLaunch().catch((err) => {
+    logLine(`second launch handling failed: ${(err && err.stack) || err}`);
+    app.quit();
   });
 }

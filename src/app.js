@@ -164,7 +164,7 @@ function methodShort(method) {
 function fallbackSystemInfo() {
   return {
     platform: state.bridge && state.bridge.platform ? state.bridge.platform : 'win32',
-    appVersion: '1.1.1',
+    appVersion: '1.1.2',
     ffmpegOk: true,
     ffmpegVersion: '',
     ffmpegError: null,
@@ -452,7 +452,7 @@ function syncTechInfo() {
   const info = si.encoders || {};
   const enc = (info.available && info.available.length ? info.available.map((e) => ENCODER_LABELS[e] || e).join(', ') : 'CPU x264 only');
   const ff = si.ffmpegVersion ? `FFmpeg ${String(si.ffmpegVersion).split(' ')[0]}` : 'FFmpeg';
-  $('#techInfo').textContent = `Zyno ${si.appVersion || '1.1.1'} · ${ff} · Hardware encoders: ${enc}`;
+  $('#techInfo').textContent = `Zyno ${si.appVersion || '1.1.2'} · ${ff} · Hardware encoders: ${enc}`;
   const banner = $('#ffmpegBanner');
   if (si.ffmpegOk === false) {
     banner.hidden = false;

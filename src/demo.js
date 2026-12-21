@@ -279,7 +279,7 @@ export function createDemoBridge() {
     hotkey: 'F8',
     capture: { mode: 'screen', screenId: 'primary', windowTitle: '', windowApp: '' },
     preview: { enabled: false },
-    closeToTray: true,
+    closeToTray: false,
   };
 
   let status = {
@@ -324,7 +324,7 @@ export function createDemoBridge() {
 
   const systemInfo = {
     platform: 'win32',
-    appVersion: '1.1.1',
+    appVersion: '1.1.2',
     ffmpegOk: true,
     ffmpegVersion: 'demo',
     ffmpegError: null,
